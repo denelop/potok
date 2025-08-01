@@ -205,3 +205,6 @@ func Start(ctx context.Context, stream *Stream) error {
 
 	return nil
 }
+
+// snapshot from hls
+// ffmpeg -i "https://example.com/playlist.m3u8" -frames:v 1 -f image2pipe pipe:1

@@ -10,7 +10,7 @@ func API(router *mux.Router) {
 		streaming.HTTP_PATH,
 		streaming.Handler,
 	).Methods("GET")
-	// films and index.json for streams with a timelapse, 404 for every other stream
+	// films, daily snapshots and index.json for streams with a timelapse, 404 for every other stream
 	router.HandleFunc(
 		streaming.TIMELAPSE_HTTP_PATH,
 		streaming.TimelapseHandler,

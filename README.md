@@ -133,6 +133,12 @@ http://localhost:53030/timelapse/<Stream Name>/index.json
 http://localhost:53030/timelapse/<Stream Name>/YYYY-MM-DD.mp4
 ```
 
+Each day also keeps one snapshot at `timelapse.dir/snapshots/<Stream Name>/YYYY-MM-DD.jpg`. It is updated with every frame from the start of `hours` until the middle of it (`07:00-22:00` stops at 14:30), so the day keeps a daylight image. Daily snapshots are never deleted automatically, `streaming.delete_contents_on_start` and the retention above leave them alone. They are served at:
+
+```
+http://localhost:53030/timelapse/<Stream Name>/YYYY-MM-DD.jpg
+```
+
 ## Development
 
 [mise](https://mise.jdx.dev/) installs the ffmpeg version pinned in `mise.toml` (9.1.0, with libx264 and ffprobe). Run the checks through `mise x` so the tests use it:

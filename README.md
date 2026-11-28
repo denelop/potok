@@ -8,17 +8,21 @@
 
 ## Requirements
 
-- [Go](https://go.dev/) (for development only)
-- [ffmpeg](https://www.ffmpeg.org/)
+- [Go](https://go.dev/) 1.27 or newer (for development only)
+- [ffmpeg](https://www.ffmpeg.org/) 9.1 or newer, built with libx264 (the server refuses to start with an older version, git master builds reporting `ffmpeg version N-...` are accepted)
   - Install latest release for macOS
     ```sh
     brew install ffmpeg
     ```
-  - Install latest release for Linux kernels >= v3.2.0
+  - Install a static build for Linux (glibc >= 2.28), the GPL variant includes libx264
     ```sh
-    wget https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz
-    tar xvf ffmpeg-release-amd64-static.tar.xz
-    sudo mv ffmpeg-*-amd64-static/ff* /usr/local/bin/
+    wget https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz
+    tar xvf ffmpeg-master-latest-linux64-gpl.tar.xz
+    sudo mv ffmpeg-master-latest-linux64-gpl/bin/ff* /usr/local/bin/
+    ```
+  - Check the installed version
+    ```sh
+    ffmpeg -version
     ```
 
 ## Defining Streams
@@ -64,7 +68,7 @@ With `snapshot: true` the same ffmpeg process also writes a JPEG of the final vi
 http://localhost:53030/streaming/<Stream Name>/snapshot.jpg
 ```
 
-If the camera goes down, the last snapshot stays available. Writing the snapshot atomically needs an ffmpeg version whose image2 muxer supports `-atomic_writing` (ffmpeg 6 or newer).
+If the camera goes down, the last snapshot stays available.
 
 ## Timelapse
 
@@ -97,6 +101,16 @@ http://localhost:53030/timelapse/<Stream Name>/YYYY-MM-DD.mp4
 | `TIMELAPSE_KEEP_VIDEOS` | How long films are kept, Go duration (default `9600h`, 400 days) |
 | `TIMELAPSE_MAX_SIZE` | Maximum total size of all films in GB (default `50`) |
 | `TIMELAPSE_MIN_FREE` | Minimum free disk space in GB on the disk of `TIMELAPSE_DIR` (default `10`) |
+
+## Development
+
+```sh
+go build ./...
+go vet ./...
+go test ./...
+```
+
+The tests in `pkg/streaming/ffmpeg_test.go` run the real `ffmpeg` and `ffprobe` binaries against generated video, so the live stream arguments and the timelapse film build are checked end to end. They are skipped when `ffmpeg` or `ffprobe` is not on `PATH`.
 
 ## Web Player
 

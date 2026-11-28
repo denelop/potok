@@ -262,11 +262,12 @@ func streamArgs(stream *Stream, input []string, streamDir fs.File) ([]string, er
 		args = append(args, "-map", "[hls]", "-map", "0:a?")
 	}
 
-	// hls
+	// hls, program_date_time tags every segment with its wall clock time so players can
+	// line the live edge up with the dvr playlist
 	args = append(args,
 		"-f", "hls",
 		"-hls_time", "1",
-		"-hls_flags", "delete_segments+omit_endlist",
+		"-hls_flags", "delete_segments+omit_endlist+program_date_time",
 		"-master_pl_name", MASTER_PLAYLIST_NAME,
 	)
 

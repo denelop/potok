@@ -133,6 +133,10 @@ func TestStreamArgs(t *testing.T) {
 					t.Errorf("missing %s", file)
 				}
 			}
+			// every live segment carries its wall clock time
+			if playlist, _ := streamDir.Join("stream.m3u8").ReadAllString(); !strings.Contains(playlist, "#EXT-X-PROGRAM-DATE-TIME:") {
+				t.Errorf("live playlist without program date time:\n%s", playlist)
+			}
 			segments, err := streamDir.ListDirMax(-1, "*.ts")
 			if err != nil || len(segments) == 0 {
 				t.Errorf("no hls segments: %v", err)

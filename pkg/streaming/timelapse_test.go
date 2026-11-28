@@ -1,22 +1,10 @@
 package streaming
 
 import (
-	"os"
 	"reflect"
 	"testing"
 	"time"
 )
-
-// package vars initialize before init(), so this fills the required env the package
-// config init would otherwise panic on when tests run without a full .env
-var _ = func() bool {
-	for _, key := range []string{"STREAMING_STREAMS_FILE", "STREAMING_DIR"} {
-		if os.Getenv(key) == "" {
-			os.Setenv(key, os.TempDir())
-		}
-	}
-	return true
-}()
 
 func TestParseHours(t *testing.T) {
 	start, end, err := parseHours("07:00-22:30")

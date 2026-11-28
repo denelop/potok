@@ -41,13 +41,16 @@ var (
 	}
 )
 
-func init() {
+// loadConfig parses the env into config, called by StartAll and not in init
+// so importing the package (or testing it) doesn't need the env set up
+func loadConfig() error {
 	err := env.Parse(&config)
 	if err != nil {
-		panic(err)
+		return err
 	}
 
 	log.Debug("Configured").
 		StructFields(config).
 		Log()
+	return nil
 }

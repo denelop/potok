@@ -24,6 +24,11 @@ func StartAll(ctx context.Context) (err error) {
 	log.Info("Starting all").
 		Log()
 
+	err = loadConfig()
+	if err != nil {
+		return err
+	}
+
 	fileBytes, err := config.StreamFile.ReadAllContext(ctx)
 	if err != nil {
 		return err

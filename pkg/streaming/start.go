@@ -33,6 +33,16 @@ func StartAll(ctx context.Context) (err error) {
 	}
 
 	for _, stream := range streams {
+		// wipe the stream dir once per server start and not on every ffmpeg restart,
+		// so a crashing camera keeps its last snapshot around
+		streamDir := config.Dir.Join(stream.Name)
+		if config.DeleteContentsOnStart && streamDir.Exists() {
+			err = streamDir.RemoveDirContentsRecursiveContext(ctx)
+			if err != nil {
+				return err
+			}
+		}
+
 		err = Start(ctx, stream)
 		if err != nil {
 			return err
@@ -52,6 +62,9 @@ func Start(ctx context.Context, stream *Stream) error {
 		Log()
 
 	var args []string
+
+	// keep stream.out small, ffmpeg would otherwise log progress stats forever
+	args = append(args, "-nostats", "-loglevel", "warning")
 
 	// input stream
 	args = append(args, "-rtsp_transport", string(stream.RTSPTransport))
@@ -146,12 +159,6 @@ func Start(ctx context.Context, stream *Stream) error {
 	err := streamDir.MakeAllDirs()
 	if err != nil {
 		return err
-	}
-	if config.DeleteContentsOnStart {
-		err = streamDir.RemoveDirContentsRecursiveContext(ctx)
-		if err != nil {
-			return err
-		}
 	}
 
 	streamOut := streamDir.Join("stream.out") // TODO: change out file if one exists

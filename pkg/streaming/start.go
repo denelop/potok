@@ -81,6 +81,10 @@ func Start(ctx context.Context, stream *Stream) error {
 	// keep stream.out small, ffmpeg would otherwise log progress stats forever
 	args = append(args, "-nostats", "-loglevel", "warning")
 
+	// restarts reuse the stream dir (snapshot.jpg and hls files survive), without -y ffmpeg
+	// asks to overwrite on a closed stdin and exits, so the stream never comes back
+	args = append(args, "-y")
+
 	// input stream
 	args = append(args, "-rtsp_transport", string(stream.RTSPTransport))
 	args = append(args, "-timeout", fmt.Sprint(30_000000)) // socket TCP I/O timeout in microseconds

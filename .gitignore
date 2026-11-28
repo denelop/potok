@@ -2,3 +2,6 @@
 
 # local config, holds camera credentials
 potok.yml
+
+# ignore builds
+potok-server

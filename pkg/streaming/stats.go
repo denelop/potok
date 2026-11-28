@@ -136,14 +136,14 @@ type StatsStream struct {
 	DVRRecording bool `json:"dvr_recording" yaml:"dvr_recording"`
 	// FFmpeg is the live ffmpeg of the stream, null while it is restarting.
 	FFmpeg *StatsProcess `json:"ffmpeg" yaml:"ffmpeg"`
-	// links only feed the html page, json and yaml readers know the routes already
-	Links []StatsLink `json:"-" yaml:"-"`
+	// Links are the urls served for the stream, depending on its config.
+	Links []StatsLink `json:"links" yaml:"links"`
 }
 
 // StatsLink is a url served for a stream, relative to the server root.
 type StatsLink struct {
-	Name string
-	URL  string
+	Name string `json:"name" yaml:"name"`
+	URL  string `json:"url" yaml:"url"`
 }
 
 type StatsProcess struct {

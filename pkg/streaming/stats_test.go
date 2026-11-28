@@ -83,6 +83,10 @@ func TestStatsHandler(t *testing.T) {
 	if len(stats.Streams) != 2 || !stats.Streams[0].Live || stats.Streams[1].Live {
 		t.Errorf("streams: %+v", stats.Streams)
 	}
+	// the links are part of the data, not only the html page
+	if links := stats.Streams[0].Links; len(links) != 1 || links[0] != (StatsLink{"Live playlist", "/streaming/Live%20Cam/playlist.m3u8"}) {
+		t.Errorf("links: %+v", links)
+	}
 
 	if res := get("/stats.yaml?token=secret"); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), "human: 1.5 kB") {
 		t.Errorf("yaml: %d %s", res.Code, res.Body)

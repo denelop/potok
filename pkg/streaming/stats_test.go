@@ -84,18 +84,18 @@ func TestStatsHandler(t *testing.T) {
 		t.Errorf("streams: %+v", stats.Streams)
 	}
 	// the links are part of the data, not only the html page
-	if links := stats.Streams[0].Links; len(links) != 4 || links[0] != (StatsLink{"Live playlist", "/streaming/Live%20Cam/playlist.m3u8"}) || links[1].Name != "Snapshot" || links[2].Name != "Daily snapshot" || links[3].Name != "Timelapse index" {
+	if links := stats.Streams[0].Links; len(links) != 4 || links[0] != (StatsLink{"Live playlist", "http://example.com/streaming/Live%20Cam/playlist.m3u8"}) || links[1].Name != "Snapshot" || links[2].Name != "Daily snapshot" || links[3].Name != "Timelapse index" {
 		t.Errorf("links: %+v", links)
 	}
 	// the one film on disk, and no list at all for the stream without a timelapse
-	if tl := stats.Streams[0].Timelapses; len(tl) != 1 || tl[0] != (StatsTimelapse{"2025-01-15", "/timelapse/Live%20Cam/2025-01-15.mp4"}) {
+	if tl := stats.Streams[0].Timelapses; len(tl) != 1 || tl[0] != (StatsTimelapse{"2025-01-15", "http://example.com/timelapse/Live%20Cam/2025-01-15.mp4"}) {
 		t.Errorf("timelapses: %+v", tl)
 	}
 	if stats.Streams[1].Timelapses != nil {
 		t.Errorf("timelapses without a timelapse: %+v", stats.Streams[1].Timelapses)
 	}
 
-	if res := get("/stats.yaml?token=secret"); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), "human: 1.5 kB") {
+	if res := get("/stats.yaml?token=secret"); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), "human: 1.5 kB") || !strings.Contains(res.Body.String(), "url: http://example.com/streaming/Live%20Cam/playlist.m3u8") {
 		t.Errorf("yaml: %d %s", res.Code, res.Body)
 	}
 	html := get("/stats?token=secret").Body.String()

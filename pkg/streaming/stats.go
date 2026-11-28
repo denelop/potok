@@ -142,13 +142,13 @@ type StatsStream struct {
 	Timelapses []StatsTimelapse `json:"timelapses" yaml:"timelapses"`
 }
 
-// StatsTimelapse is a finished timelapse film, its url is relative to the server root.
+// StatsTimelapse is a finished timelapse film. Its url is absolute in json and yaml and relative to the server root in html.
 type StatsTimelapse struct {
 	Date string `json:"date" yaml:"date"`
 	URL  string `json:"url" yaml:"url"`
 }
 
-// StatsLink is a url served for a stream, relative to the server root.
+// StatsLink is a url served for a stream. It is absolute in json and yaml and relative to the server root in html.
 type StatsLink struct {
 	Name string `json:"name" yaml:"name"`
 	URL  string `json:"url" yaml:"url"`
@@ -173,8 +173,25 @@ func StatsHandler(res http.ResponseWriter, req *http.Request) {
 	stats := collectStats(time.Now())
 
 	res.Header().Set("Cache-Control", "no-store")
+	ext := path.Ext(req.URL.Path)
+	// json and yaml are read outside a browser, so their urls carry the scheme and host the stats
+	// were requested on. the html page keeps them relative to whatever host it was opened on
+	if ext == ".json" || ext == ".yaml" || ext == ".yml" {
+		base := "http://" + req.Host
+		if req.TLS != nil {
+			base = "https://" + req.Host
+		}
+		for i := range stats.Streams {
+			for j := range stats.Streams[i].Links {
+				stats.Streams[i].Links[j].URL = base + stats.Streams[i].Links[j].URL
+			}
+			for j := range stats.Streams[i].Timelapses {
+				stats.Streams[i].Timelapses[j].URL = base + stats.Streams[i].Timelapses[j].URL
+			}
+		}
+	}
 	var err error
-	switch path.Ext(req.URL.Path) {
+	switch ext {
 	case ".json":
 		res.Header().Set("content-type", "application/json")
 		enc := json.NewEncoder(res)

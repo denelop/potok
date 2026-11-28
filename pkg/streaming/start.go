@@ -32,11 +32,36 @@ func StartAll(ctx context.Context) (err error) {
 		return err
 	}
 
+	// timelapse needs somewhere to keep frames and films, outside the stream dirs that get wiped
+	var timelapseStreams []*Stream
 	for _, stream := range streams {
+		if stream.Timelapse != nil {
+			timelapseStreams = append(timelapseStreams, stream)
+		}
+	}
+	if len(timelapseStreams) > 0 && config.TimelapseDir == "" {
+		return errs.New("TIMELAPSE_DIR is required when a stream has a timelapse")
+	}
+
+	for _, stream := range streams {
+		// wipe the stream dir once per server start and not on every ffmpeg restart,
+		// so a crashing camera keeps its last snapshot around
+		streamDir := config.Dir.Join(stream.Name)
+		if config.DeleteContentsOnStart && streamDir.Exists() {
+			err = streamDir.RemoveDirContentsRecursiveContext(ctx)
+			if err != nil {
+				return err
+			}
+		}
+
 		err = Start(ctx, stream)
 		if err != nil {
 			return err
 		}
+	}
+
+	if len(timelapseStreams) > 0 {
+		startTimelapse(ctx, timelapseStreams)
 	}
 
 	return nil
@@ -52,6 +77,9 @@ func Start(ctx context.Context, stream *Stream) error {
 		Log()
 
 	var args []string
+
+	// keep stream.out small, ffmpeg would otherwise log progress stats forever
+	args = append(args, "-nostats", "-loglevel", "warning")
 
 	// input stream
 	args = append(args, "-rtsp_transport", string(stream.RTSPTransport))
@@ -118,10 +146,30 @@ func Start(ctx context.Context, stream *Stream) error {
 				}
 			}
 		}
+
+		// snapshot
+		{
+			if stream.HasSnapshot() {
+				// split the final video (watermarks and scale already applied) so the snapshot
+				// reuses the same decode, one branch goes to hls and one is throttled to a frame per 30s
+				if filterComplex.Len() > 0 {
+					filterComplex.WriteString(",")
+				} else {
+					filterComplex.WriteString("[0:v]")
+				}
+				filterComplex.WriteString("split=2[hls][snapin];[snapin]fps=1/30[snap]")
+			}
+		}
 	}
 
 	if filterComplex.Len() > 0 {
 		args = append(args, "-filter_complex", strings.ReplaceAll(strings.ReplaceAll(filterComplex.String(), "\n", ""), "\t", ""))
+	}
+
+	// labeled filter outputs are not auto mapped, so pick the hls branch and keep the
+	// camera audio (if any) the same way ffmpeg would pick it without maps
+	if stream.HasSnapshot() {
+		args = append(args, "-map", "[hls]", "-map", "0:a?")
 	}
 
 	// hls
@@ -147,16 +195,23 @@ func Start(ctx context.Context, stream *Stream) error {
 	if err != nil {
 		return err
 	}
-	if config.DeleteContentsOnStart {
-		err = streamDir.RemoveDirContentsRecursiveContext(ctx)
-		if err != nil {
-			return err
-		}
-	}
 
 	streamOut := streamDir.Join("stream.out") // TODO: change out file if one exists
 	streamFile := streamDir.Join("stream.m3u8")
 	args = append(args, streamFile.AbsPath())
+
+	// second output, image2 keeps overwriting the same file and atomic_writing goes
+	// through a .tmp + rename so readers never see a half written jpg
+	if stream.HasSnapshot() {
+		args = append(args,
+			"-map", "[snap]",
+			"-f", "image2",
+			"-update", "1",
+			"-atomic_writing", "1",
+			"-q:v", "2",
+			streamDir.Join(SNAPSHOT_NAME).AbsPath(),
+		)
+	}
 
 	log.Debug("ffmpeg").
 		Str("args", strings.Join(args, " ")).

@@ -114,6 +114,12 @@ http://localhost:53030/streaming/<Stream Name>/snapshot.jpg
 
 If the camera goes down, the last snapshot stays available.
 
+Next to it, each day gets its own snapshot named after the server's local date. It is overwritten every 30 seconds during that day, so a finished day keeps its last frame. Daily snapshots are never cleaned up automatically, except by `streaming.delete_contents_on_start`:
+
+```
+http://localhost:53030/streaming/<Stream Name>/snapshot-YYYY-MM-DD.jpg
+```
+
 ## Timelapse
 
 With `timelapse` configured, the snapshot is copied once a minute while the current Europe/Sarajevo time is inside `hours`. Snapshots older than 45 seconds (camera down) are skipped. Frames are stored at `timelapse.dir/frames/<Stream Name>/YYYY-MM-DD/HH-MM-SS.jpg`.

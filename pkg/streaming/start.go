@@ -241,13 +241,14 @@ func streamArgs(stream *Stream, input []string, streamDir fs.File) ([]string, er
 		{
 			if stream.HasSnapshot() {
 				// split the final video (watermarks and scale already applied) so the snapshot
-				// reuses the same decode, one branch goes to hls and one is throttled to a frame per 30s
+				// reuses the same decode, one branch goes to hls and one is throttled to a frame per 30s,
+				// which is split again into the live snapshot and the daily one
 				if filterComplex.Len() > 0 {
 					filterComplex.WriteString(",")
 				} else {
 					filterComplex.WriteString("[0:v]")
 				}
-				filterComplex.WriteString("split=2[hls][snapin];[snapin]fps=1/30[snap]")
+				filterComplex.WriteString("split=2[hls][snapin];[snapin]fps=1/30,split=2[snap][daily]")
 			}
 		}
 	}
@@ -293,6 +294,16 @@ func streamArgs(stream *Stream, input []string, streamDir fs.File) ([]string, er
 			"-atomic_writing", "1",
 			"-q:v", "2",
 			streamDir.Join(SNAPSHOT_NAME).AbsPath(),
+		)
+		// third output, strftime puts the current date in the file name so each day keeps
+		// its own snapshot, overwritten every 30s until the day is over (ffmpeg's local time)
+		args = append(args,
+			"-map", "[daily]",
+			"-f", "image2",
+			"-strftime", "1",
+			"-atomic_writing", "1",
+			"-q:v", "2",
+			streamDir.Join(DAILY_SNAPSHOT_NAME).AbsPath(),
 		)
 	}
 

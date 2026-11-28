@@ -17,6 +17,9 @@ const MASTER_PLAYLIST_NAME = "playlist.m3u8"
 // snapshot file inside the stream dir, served next to the hls files
 const SNAPSHOT_NAME = "snapshot.jpg"
 
+// strftime pattern of the per day snapshot file inside the stream dir, e.g. snapshot-2025-01-15.jpg
+const DAILY_SNAPSHOT_NAME = "snapshot-%Y-%m-%d.jpg"
+
 // timelapse films and index are served from a separate base path because they live in timelapse.dir
 const TIMELAPSE_HTTP_BASE_PATH = "/timelapse"
 const TIMELAPSE_HTTP_PATH = TIMELAPSE_HTTP_BASE_PATH + "/{" + HTTP_PATH_STREAM_NAME_PARAM + "}/{" + HTTP_PATH_FILE_PARAM + "}"

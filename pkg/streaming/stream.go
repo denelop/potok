@@ -130,10 +130,10 @@ func (timelapse *StreamTimelapse) InWindow(t time.Time) bool {
 	return offset >= timelapse.start && offset < timelapse.end
 }
 
-// InFirstHalf reports whether t (already in the timelapse location) is inside the first half of the hours window.
-func (timelapse *StreamTimelapse) InFirstHalf(t time.Time) bool {
-	offset := sinceMidnight(t)
-	return offset >= timelapse.start && offset < timelapse.start+(timelapse.end-timelapse.start)/2
+// BeforeMiddle reports whether t (already in the timelapse location) is before the middle of the hours window,
+// counting from midnight so the time before the window is included.
+func (timelapse *StreamTimelapse) BeforeMiddle(t time.Time) bool {
+	return sinceMidnight(t) < timelapse.start+(timelapse.end-timelapse.start)/2
 }
 
 // WindowOver reports whether the window of date (YYYY-MM-DD) has ended at now (already in the timelapse location).

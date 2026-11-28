@@ -59,13 +59,13 @@ func startTimelapse(ctx context.Context, timelapseStreams []*Stream) {
 
 			now := time.Now().In(timelapseLocation)
 			for _, stream := range timelapseStreams {
-				// the daily snapshot follows the live one until the middle of the window and then
-				// stops, so each day keeps a daylight frame. a day without one (server started after
-				// the middle) gets the first fresh snapshot at any time, which then stays. it lives in
+				// the daily snapshot follows the live one from midnight until the middle of the window
+				// and then stops, so a day always has one and ends up with a daylight frame. a day without
+				// one (server started after the middle) gets the first fresh snapshot, which then stays. it lives in
 				// timelapse.dir so streaming.delete_contents_on_start keeps it
 				snapshotsDir := config.Timelapse.Dir.Join("snapshots", stream.Name)
 				daily := snapshotsDir.Join(now.Format(dateLayout) + ".jpg")
-				writeDaily := stream.Timelapse.InFirstHalf(now) || !daily.Exists()
+				writeDaily := stream.Timelapse.BeforeMiddle(now) || !daily.Exists()
 				inWindow := stream.Timelapse.InWindow(now)
 				if !inWindow && !writeDaily {
 					continue

@@ -42,15 +42,16 @@ func TestTimelapseWindow(t *testing.T) {
 		}
 	}
 
-	// the daily snapshot stops at the middle of the window, 14:30 here
+	// the daily snapshot is updated from midnight and stops at the middle of the window, 14:30 here
 	for s, want := range map[string]bool{
-		"2025-01-15 06:59:59": false,
+		"2025-01-15 00:00:00": true,
+		"2025-01-15 06:59:59": true,
 		"2025-01-15 07:00:00": true,
 		"2025-01-15 14:29:59": true,
 		"2025-01-15 14:30:00": false,
 	} {
-		if got := timelapse.InFirstHalf(at(s)); got != want {
-			t.Errorf("InFirstHalf(%s) = %v, want %v", s, got, want)
+		if got := timelapse.BeforeMiddle(at(s)); got != want {
+			t.Errorf("BeforeMiddle(%s) = %v, want %v", s, got, want)
 		}
 	}
 

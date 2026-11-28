@@ -17,7 +17,7 @@ func TestStatsHandler(t *testing.T) {
 	config = Config{}
 	config.Streaming.Dir = dir.Join("streams")
 	config.Timelapse.Dir = dir.Join("timelapse")
-	config.Streams = []*Stream{{Name: "Live Cam"}, {Name: "Dead Cam"}}
+	config.Streams = []*Stream{{Name: "Live Cam", Timelapse: &StreamTimelapse{Hours: "07:00-22:00", start: 7 * time.Hour, end: 22 * time.Hour}}, {Name: "Dead Cam"}}
 
 	// one fresh playlist, one stale, plus a film so the sizes are not all zero
 	for name, age := range map[string]time.Duration{"Live Cam": time.Second, "Dead Cam": time.Minute} {
@@ -83,13 +83,23 @@ func TestStatsHandler(t *testing.T) {
 	if len(stats.Streams) != 2 || !stats.Streams[0].Live || stats.Streams[1].Live {
 		t.Errorf("streams: %+v", stats.Streams)
 	}
+	// the links are part of the data, not only the html page
+	if links := stats.Streams[0].Links; len(links) != 4 || links[0] != (StatsLink{"Live playlist", "/streaming/Live%20Cam/playlist.m3u8"}) || links[1].Name != "Snapshot" || links[2].Name != "Daily snapshot" || links[3].Name != "Timelapse index" {
+		t.Errorf("links: %+v", links)
+	}
+	// the one film on disk, and no list at all for the stream without a timelapse
+	if tl := stats.Streams[0].Timelapses; len(tl) != 1 || tl[0] != (StatsTimelapse{"2025-01-15", "/timelapse/Live%20Cam/2025-01-15.mp4"}) {
+		t.Errorf("timelapses: %+v", tl)
+	}
+	if stats.Streams[1].Timelapses != nil {
+		t.Errorf("timelapses without a timelapse: %+v", stats.Streams[1].Timelapses)
+	}
 
 	if res := get("/stats.yaml?token=secret"); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), "human: 1.5 kB") {
 		t.Errorf("yaml: %d %s", res.Code, res.Body)
 	}
 	html := get("/stats?token=secret").Body.String()
-	// no snapshot or timelapse configured, so the live playlist is the only link
-	for _, want := range []string{`href="/streaming/Live%20Cam/playlist.m3u8"`, "Live Cam", `badge ok">live`, `badge critical">down`, "last update 6", "1.5 kB"} {
+	for _, want := range []string{`href="/streaming/Live%20Cam/playlist.m3u8"`, `<summary>Timelapses (1)</summary>`, `href="/timelapse/Live%20Cam/2025-01-15.mp4"`, "Live Cam", `badge ok">live`, `badge critical">down`, "last update 6", "1.5 kB"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("html misses %q", want)
 		}

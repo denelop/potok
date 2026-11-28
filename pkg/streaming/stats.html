@@ -24,6 +24,8 @@
   .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; color: #fff; font-size: 12px; font-weight: 600; }
   .disk + .disk, .links + .links { margin-top: 16px; }
   .links ul { margin: 4px 0 0; padding-left: 20px; }
+  .links details { margin: 2px 0 0; }
+  .links summary { cursor: pointer; color: #555; }
   a { color: #2563eb; }
 </style>
 </head>
@@ -90,10 +92,18 @@
 
   <div class="card">
     <h2>Links</h2>
-    {{range .Streams}}
+    {{range $stream := .Streams}}
     <div class="links">
       <strong>{{.Name}}</strong>
-      <ul>{{range .Links}}<li><a href="{{.URL}}">{{.Name}}</a> <span class="muted">{{.URL}}</span></li>{{end}}</ul>
+      <ul>{{range .Links}}<li><a href="{{.URL}}">{{.Name}}</a> <span class="muted">{{.URL}}</span>
+        {{if and (eq .Name "Timelapse index") $stream.Timelapses}}
+        <!-- the films hang below their index, collapsed by default because a year of films is a long list -->
+        <details>
+          <summary>Timelapses ({{len $stream.Timelapses}})</summary>
+          <ul>{{range $stream.Timelapses}}<li><a href="{{.URL}}">{{.Date}}</a></li>{{end}}</ul>
+        </details>
+        {{end}}
+      </li>{{end}}</ul>
     </div>
     {{end}}
   </div>

@@ -88,7 +88,8 @@ func TestStatsHandler(t *testing.T) {
 		t.Errorf("yaml: %d %s", res.Code, res.Body)
 	}
 	html := get("/stats?token=secret").Body.String()
-	for _, want := range []string{"Live Cam", `badge ok">live`, `badge critical">down`, "last update 6", "1.5 kB"} {
+	// no snapshot or timelapse configured, so the live playlist is the only link
+	for _, want := range []string{`href="/streaming/Live%20Cam/playlist.m3u8"`, "Live Cam", `badge ok">live`, `badge critical">down`, "last update 6", "1.5 kB"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("html misses %q", want)
 		}

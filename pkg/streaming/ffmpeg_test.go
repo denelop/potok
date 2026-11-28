@@ -120,8 +120,12 @@ func TestStreamArgs(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if out, err := exec.Command("ffmpeg", args...).CombinedOutput(); err != nil {
-				t.Fatalf("ffmpeg %v: %v\n%s", args, err, out)
+			// the second run is a restart into the same dir with all outputs already there,
+			// which must overwrite them instead of exiting on ffmpeg's overwrite prompt
+			for range 2 {
+				if out, err := exec.Command("ffmpeg", args...).CombinedOutput(); err != nil {
+					t.Fatalf("ffmpeg %v: %v\n%s", args, err, out)
+				}
 			}
 
 			for _, file := range []string{MASTER_PLAYLIST_NAME, "stream.m3u8"} {

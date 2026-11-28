@@ -25,33 +25,77 @@
     ffmpeg -version
     ```
 
-## Defining Streams
+## Configuration
 
-Streams are defined in a single YAML file following the format:
+All settings and streams live in one YAML file. The server reads the file at the path in the `POTOK_CONFIG` environment variable, or `potok.yml` in the current working directory when `POTOK_CONFIG` is not set. Without a config file the server fails on start. Unknown keys also fail on start, so typos are caught.
+
+Full example:
 
 ```yaml
-- name: <Stream Name> (required)
-  url: <URL of the IP camera> (required)
-  rtsp_transport: <"tcp" or "udp"> (optional, "tcp" is default)
-  scale: <width:height> (optional)
-  watermarks:
-    - file: <path to the image> (required)
-      opacity: <0.1 - 1> (required)
-      position: <"top-left" or "center" or "bottom-right"> (required)
-  snapshot: <true or false> (optional, false is default)
-  timelapse: (optional, implies snapshot)
-    hours: <HH:MM-HH:MM capture window in Europe/Sarajevo time> (required)
+server:
+  port: 80
+  tls_port: 443
+  domains: [potok.example.com]
+  cert_dir: /var/lib/potok/certs
+  allowed_origins: [https://www.example.com, https://example.com]
+
+streaming:
+  dir: /var/lib/potok/streams
+  delete_contents_on_start: true
+
+timelapse:
+  dir: /var/lib/potok/timelapse
+  keep_frames: 48h
+  keep_videos: 9600h
+  max_size: 80
+  min_free: 10
+
+streams:
+  - name: My Camera
+    url: rtsp://user:password@camera.example.com:554/stream
+    scale: 1920:-2
+    watermarks:
+      - file: /var/lib/potok/watermark.png
+        opacity: 0.3
+        position: center
+    snapshot: true
+    timelapse:
+      hours: "07:00-22:00"
 ```
 
-Example:
+| Key | Description |
+| --- | --- |
+| `server.port` | HTTP port, or the port of the HTTP to HTTPS redirect and ACME challenges when `tls_port` is set (default `53030`) |
+| `server.tls_port` | HTTPS port with automatic Let's Encrypt certificates (optional, HTTPS is off when not set) |
+| `server.domains` | Domains the certificates are requested for |
+| `server.cert_dir` | Directory caching the certificates |
+| `server.allowed_origins` | Origins allowed by CORS (optional, CORS is off when empty) |
+| `streaming.dir` | Directory for the HLS files and snapshots (required) |
+| `streaming.delete_contents_on_start` | Delete each stream directory's contents once on server start (default `false`) |
+| `timelapse.dir` | Directory for timelapse frames and films (required if any stream has a timelapse) |
+| `timelapse.keep_frames` | How long frame days are kept, Go duration (default `48h`) |
+| `timelapse.keep_videos` | How long films are kept, Go duration (default `9600h`, 400 days) |
+| `timelapse.max_size` | Maximum total size of all films in GB (default `50`) |
+| `timelapse.min_free` | Minimum free disk space in GB on the disk of `timelapse.dir` (default `10`) |
+| `streams` | The streams, see below |
+
+## Defining Streams
+
+Streams are listed under `streams` in the config file following the format:
 
 ```yaml
-- name: My Camera
-  url: rtsp://user:password@192.168.1.10:554/stream
-  scale: 1920:-2
-  snapshot: true
-  timelapse:
-    hours: "07:00-22:00"
+streams:
+  - name: <Stream Name> (required)
+    url: <URL of the IP camera> (required)
+    rtsp_transport: <"tcp" or "udp"> (optional, "tcp" is default)
+    scale: <width:height> (optional)
+    watermarks:
+      - file: <path to the image> (required)
+        opacity: <0.1 - 1> (required)
+        position: <"top-left" or "center" or "bottom-right"> (required)
+    snapshot: <true or false> (optional, false is default)
+    timelapse: (optional, implies snapshot)
+      hours: <HH:MM-HH:MM capture window in Europe/Sarajevo time> (required)
 ```
 
 Definitions will be transcoded and the main streaming playlist (video) will each be served over HTTP at:
@@ -72,15 +116,15 @@ If the camera goes down, the last snapshot stays available.
 
 ## Timelapse
 
-With `timelapse` configured, the snapshot is copied once a minute while the current Europe/Sarajevo time is inside `hours`. Snapshots older than 45 seconds (camera down) are skipped. Frames are stored at `TIMELAPSE_DIR/frames/<Stream Name>/YYYY-MM-DD/HH-MM-SS.jpg`.
+With `timelapse` configured, the snapshot is copied once a minute while the current Europe/Sarajevo time is inside `hours`. Snapshots older than 45 seconds (camera down) are skipped. Frames are stored at `timelapse.dir/frames/<Stream Name>/YYYY-MM-DD/HH-MM-SS.jpg`.
 
-Once an hour (and on server start) a film is built for every day whose window is over and that has no film yet: 25 fps, 1920 px wide, H.264, written to `TIMELAPSE_DIR/videos/<Stream Name>/YYYY-MM-DD.mp4`. Days with fewer than 25 frames get no film. Films are built with `nice -n 19`, one at a time.
+Once an hour (and on server start) a film is built for every day whose window is over and that has no film yet: 25 fps, 1920 px wide, H.264, written to `timelapse.dir/videos/<Stream Name>/YYYY-MM-DD.mp4`. Days with fewer than 25 frames get no film. Films are built with `nice -n 19`, one at a time.
 
-The same hourly job applies retention to everything found on disk (also cameras no longer in the YAML file):
+The same hourly job applies retention to everything found on disk (also cameras no longer in the config file):
 
-- frame days older than `TIMELAPSE_KEEP_FRAMES` are deleted
-- films older than `TIMELAPSE_KEEP_VIDEOS` are deleted
-- while the films take more than `TIMELAPSE_MAX_SIZE` or the disk holding `TIMELAPSE_DIR` has less than `TIMELAPSE_MIN_FREE` free, the oldest film across all cameras is deleted
+- frame days older than `timelapse.keep_frames` are deleted
+- films older than `timelapse.keep_videos` are deleted
+- while the films take more than `timelapse.max_size` or the disk holding `timelapse.dir` has less than `timelapse.min_free` free, the oldest film across all cameras is deleted
 
 Films and a JSON array of available dates (ascending, e.g. `["2025-01-14","2025-01-15"]`) are served for streams with a timelapse at:
 
@@ -88,19 +132,6 @@ Films and a JSON array of available dates (ascending, e.g. `["2025-01-14","2025-
 http://localhost:53030/timelapse/<Stream Name>/index.json
 http://localhost:53030/timelapse/<Stream Name>/YYYY-MM-DD.mp4
 ```
-
-## Environment Variables
-
-| Variable | Description |
-| --- | --- |
-| `STREAMING_STREAMS_FILE` | Path to the streams YAML file (required) |
-| `STREAMING_DIR` | Directory for the HLS files and snapshots (required) |
-| `STREAMING_DELETE_CONTENTS_ON_START` | Delete each stream directory's contents once on server start (`true`/`false`) |
-| `TIMELAPSE_DIR` | Directory for timelapse frames and films (required if any stream has a timelapse) |
-| `TIMELAPSE_KEEP_FRAMES` | How long frame days are kept, Go duration (default `48h`) |
-| `TIMELAPSE_KEEP_VIDEOS` | How long films are kept, Go duration (default `9600h`, 400 days) |
-| `TIMELAPSE_MAX_SIZE` | Maximum total size of all films in GB (default `50`) |
-| `TIMELAPSE_MIN_FREE` | Minimum free disk space in GB on the disk of `TIMELAPSE_DIR` (default `10`) |
 
 ## Development
 

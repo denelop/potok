@@ -10,33 +10,24 @@ import (
 	"time"
 
 	"github.com/denelop/potok/cmd/server/routes"
-	"github.com/denelop/potok/pkg/env"
 	"github.com/denelop/potok/pkg/streaming"
 	"github.com/domonda/go-errs"
 	"github.com/domonda/golog/log"
 	"github.com/gorilla/handlers"
 	"github.com/gorilla/mux"
-	"github.com/ungerik/go-fs"
 	"github.com/ungerik/go-httpx"
 	"github.com/ungerik/go-httpx/httperr"
 	"golang.org/x/crypto/acme/autocert"
 )
 
-var config struct {
-	Port           int      `env:"SERVER_PORT"`
-	TLSPort        int      `env:"SERVER_TLS_PORT"`
-	CertDir        fs.File  `env:"CERT_DIR"`
-	Domains        []string `env:"SERVER_DOMAINS"`
-	AllowedOrigins []string `env:"ALLOWED_ORIGINS"`
-}
-
 func main() {
-	err := env.Parse(&config)
+	// one config file holds the server settings and the streams, read once here
+	err := loadConfig()
 	if err != nil {
 		panic(err)
 	}
 
-	err = streaming.StartAll(context.Background())
+	err = streaming.StartAll(context.Background(), config.Config)
 	if err != nil {
 		panic(err)
 	}
@@ -59,8 +50,9 @@ func main() {
 		return httperr.Handled
 	})
 
+	// only the server section, the streams carry camera credentials in their urls
 	log.Debug("Configured").
-		StructFields(config).
+		StructFields(config.Server).
 		Log()
 
 	router := mux.NewRouter().StrictSlash(true)
@@ -69,25 +61,25 @@ func main() {
 	routes.API(router)
 
 	var handler http.Handler = router
-	if len(config.AllowedOrigins) > 0 {
+	if len(config.Server.AllowedOrigins) > 0 {
 		allowedMethods := []string{"GET", "POST"}
 		exposedHeaders := []string{"X-Request-ID"}
 		handler = handlers.CORS(
-			handlers.AllowedOrigins(config.AllowedOrigins),
+			handlers.AllowedOrigins(config.Server.AllowedOrigins),
 			handlers.AllowedMethods(allowedMethods),
 			handlers.ExposedHeaders(exposedHeaders),
 		)(router)
 
 		log.Info("CORS enabled because allowed origins are configured").
-			Strs("allowedOrigins", config.AllowedOrigins).
+			Strs("allowedOrigins", config.Server.AllowedOrigins).
 			Strs("allowedMethods", allowedMethods).
 			Strs("exposedHeaders", exposedHeaders).
 			Log()
 	}
 
-	serverAddr := fmt.Sprintf(":%d", config.Port)
-	if config.TLSPort != 0 {
-		serverAddr = fmt.Sprintf(":%d", config.TLSPort)
+	serverAddr := fmt.Sprintf(":%d", config.Server.Port)
+	if config.Server.TLSPort != 0 {
+		serverAddr = fmt.Sprintf(":%d", config.Server.TLSPort)
 	}
 
 	server := &http.Server{
@@ -106,21 +98,21 @@ func main() {
 		panic(err)
 	}
 
-	if config.TLSPort != 0 {
+	if config.Server.TLSPort != 0 {
 		certManager := autocert.Manager{
 			Email:      "hi@denelop.com",
 			Prompt:     autocert.AcceptTOS,
-			HostPolicy: autocert.HostWhitelist(config.Domains...),
-			Cache:      autocert.DirCache(config.CertDir),
+			HostPolicy: autocert.HostWhitelist(config.Server.Domains...),
+			Cache:      autocert.DirCache(config.Server.CertDir),
 		}
 
 		go func() {
 			log.Info("autocert manager listening").
-				Int("port", config.Port).
+				Int("port", config.Server.Port).
 				Log()
 
 			err := http.ListenAndServe(
-				fmt.Sprintf(":%d", config.Port),
+				fmt.Sprintf(":%d", config.Server.Port),
 				// redirect to https
 				certManager.HTTPHandler(http.HandlerFunc((func(w http.ResponseWriter, req *http.Request) {
 					target := "https://" + req.Host + req.URL.Path

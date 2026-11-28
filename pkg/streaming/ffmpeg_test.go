@@ -32,8 +32,8 @@ func runFFmpeg(t *testing.T, args ...string) {
 func TestBuildTimelapseFilms(t *testing.T) {
 	skipWithoutFFmpeg(t)
 
-	config.TimelapseDir = fs.File(t.TempDir())
-	t.Cleanup(func() { config.TimelapseDir = "" })
+	config.Timelapse.Dir = fs.File(t.TempDir())
+	t.Cleanup(func() { config.Timelapse.Dir = "" })
 
 	// spaces, a quote and glob chars, all of which must survive the ffconcat list
 	stream := &Stream{Name: "My 'Camera' [*?]", Timelapse: &StreamTimelapse{}}
@@ -41,7 +41,7 @@ func TestBuildTimelapseFilms(t *testing.T) {
 
 	// a full day with 30 frames and a day with one frame short of a second of film
 	for date, count := range map[string]string{"2025-01-14": "30", "2025-01-15": "24"} {
-		dayDir := config.TimelapseDir.Join("frames", stream.Name, date)
+		dayDir := config.Timelapse.Dir.Join("frames", stream.Name, date)
 		if err := dayDir.MakeAllDirs(); err != nil {
 			t.Fatal(err)
 		}
@@ -51,7 +51,7 @@ func TestBuildTimelapseFilms(t *testing.T) {
 
 	buildTimelapseFilms(context.Background(), []*Stream{stream})
 
-	videosDir := config.TimelapseDir.Join("videos", stream.Name)
+	videosDir := config.Timelapse.Dir.Join("videos", stream.Name)
 	if videosDir.Join("2025-01-15.mp4").Exists() {
 		t.Error("day with fewer than 25 frames got a film")
 	}

@@ -39,7 +39,7 @@ func Handler(res http.ResponseWriter, req *http.Request) {
 		Str("file", file).
 		Log()
 
-	for _, stream := range streams {
+	for _, stream := range config.Streams {
 		if stream.Name == streamName {
 			switch path.Ext(file) {
 			case ".m3u8":
@@ -63,7 +63,7 @@ func Handler(res http.ResponseWriter, req *http.Request) {
 				return
 			}
 
-			serveFile(res, req, config.Dir.Join(streamName, file))
+			serveFile(res, req, config.Streaming.Dir.Join(streamName, file))
 			return
 		}
 	}
@@ -94,9 +94,9 @@ func TimelapseHandler(res http.ResponseWriter, req *http.Request) {
 		Str("file", file).
 		Log()
 
-	for _, stream := range streams {
+	for _, stream := range config.Streams {
 		if stream.Name == streamName && stream.Timelapse != nil {
-			videosDir := config.TimelapseDir.Join("videos", streamName)
+			videosDir := config.Timelapse.Dir.Join("videos", streamName)
 
 			if file == TIMELAPSE_INDEX_NAME {
 				// built from the dir listing on every request, it's tiny and always fresh this way

@@ -62,7 +62,7 @@ func startTimelapse(ctx context.Context, timelapseStreams []*Stream) {
 				if !stream.Timelapse.InWindow(now) {
 					continue
 				}
-				snapshot := config.Dir.Join(stream.Name, SNAPSHOT_NAME)
+				snapshot := config.Streaming.Dir.Join(stream.Name, SNAPSHOT_NAME)
 				// a stale snapshot means ffmpeg is down, don't fill the film with the same frame
 				if info := snapshot.Info(); !info.Exists || now.Sub(info.Modified) > timelapseMaxSnapshotAge {
 					continue
@@ -73,7 +73,7 @@ func startTimelapse(ctx context.Context, timelapseStreams []*Stream) {
 					continue
 				}
 				// write to tmp then rename so the film builder never picks up a partial jpg
-				dir := config.TimelapseDir.Join("frames", stream.Name, now.Format(dateLayout))
+				dir := config.Timelapse.Dir.Join("frames", stream.Name, now.Format(dateLayout))
 				frame := dir.Join(now.Format("15-04-05") + ".jpg")
 				tmp := dir.Join(frame.Name() + ".tmp")
 				err = dir.MakeAllDirs()
@@ -108,8 +108,8 @@ func startTimelapse(ctx context.Context, timelapseStreams []*Stream) {
 // streams go one after another so only one niced ffmpeg runs at a time.
 func buildTimelapseFilms(ctx context.Context, timelapseStreams []*Stream) {
 	for _, stream := range timelapseStreams {
-		framesDir := config.TimelapseDir.Join("frames", stream.Name)
-		videosDir := config.TimelapseDir.Join("videos", stream.Name)
+		framesDir := config.Timelapse.Dir.Join("frames", stream.Name)
+		videosDir := config.Timelapse.Dir.Join("videos", stream.Name)
 		if !framesDir.IsDir() {
 			continue
 		}
@@ -197,8 +197,8 @@ func pruneTimelapse(ctx context.Context) {
 	var frameDirs, films []timelapseEntry
 	// layout is frames/<name>/<date>/ and videos/<name>/<date>.mp4
 	for _, kind := range []string{"frames", "videos"} {
-		cameraDirs, err := config.TimelapseDir.Join(kind).ListDirMax(-1)
-		if err != nil && config.TimelapseDir.Join(kind).Exists() {
+		cameraDirs, err := config.Timelapse.Dir.Join(kind).ListDirMax(-1)
+		if err != nil && config.Timelapse.Dir.Join(kind).Exists() {
 			log.Error("Listing timelapse dir").Str("kind", kind).Err(err).Log()
 		}
 		for _, cameraDir := range cameraDirs {
@@ -218,21 +218,21 @@ func pruneTimelapse(ctx context.Context) {
 		}
 	}
 
-	toDelete := pruneSelect(frameDirs, timelapseCutoff(now, config.TimelapseKeepFrames), math.MaxInt64, 0, 0)
+	toDelete := pruneSelect(frameDirs, timelapseCutoff(now, config.Timelapse.KeepFrames), math.MaxInt64, 0, 0)
 
 	var stat syscall.Statfs_t
 	free := int64(math.MaxInt64)
-	if err := syscall.Statfs(config.TimelapseDir.AbsPath(), &stat); err != nil {
+	if err := syscall.Statfs(config.Timelapse.Dir.AbsPath(), &stat); err != nil {
 		log.Error("Reading free disk space of timelapse dir").Err(err).Log()
 	} else {
 		free = int64(stat.Bavail) * int64(stat.Bsize)
 	}
 	toDelete = append(toDelete, pruneSelect(
 		films,
-		timelapseCutoff(now, config.TimelapseKeepVideos),
-		config.TimelapseMaxSizeGB*gigabyte,
+		timelapseCutoff(now, config.Timelapse.KeepVideos),
+		config.Timelapse.MaxSizeGB*gigabyte,
 		free,
-		config.TimelapseMinFreeGB*gigabyte,
+		config.Timelapse.MinFreeGB*gigabyte,
 	)...)
 
 	for _, entry := range toDelete {

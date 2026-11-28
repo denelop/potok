@@ -30,6 +30,16 @@ func StartAll(ctx context.Context) (err error) {
 		return err
 	}
 
+	// fail fast instead of crash looping ffmpeg on options an older version doesn't know
+	version, err := exec.CommandContext(ctx, "ffmpeg", "-version").Output()
+	if err != nil {
+		return errs.Errorf("running ffmpeg -version: %w", err)
+	}
+	err = checkFFmpegVersion(string(version))
+	if err != nil {
+		return err
+	}
+
 	fileBytes, err := config.StreamFile.ReadAllContext(ctx)
 	if err != nil {
 		return err
@@ -71,6 +81,24 @@ func StartAll(ctx context.Context) (err error) {
 		startTimelapse(ctx, timelapseStreams)
 	}
 
+	return nil
+}
+
+// checkFFmpegVersion returns an error if the `ffmpeg -version` output is older than 9.1.
+// git builds ("N-12345-g...") have no comparable version and pass
+func checkFFmpegVersion(versionOutput string) error {
+	// first line looks like "ffmpeg version 9.1 Copyright ...", "n9.1" or "9.1-static" on some builds
+	fields := strings.Fields(versionOutput)
+	if len(fields) < 3 || fields[0] != "ffmpeg" || fields[1] != "version" {
+		return errs.Errorf("unexpected ffmpeg -version output: %q", versionOutput)
+	}
+	var major, minor int
+	if _, err := fmt.Sscanf(strings.TrimPrefix(fields[2], "n"), "%d.%d", &major, &minor); err != nil {
+		return nil
+	}
+	if major < 9 || (major == 9 && minor < 1) {
+		return errs.Errorf("ffmpeg %s is too old, potok requires ffmpeg 9.1 or newer", fields[2])
+	}
 	return nil
 }
 

@@ -153,3 +153,30 @@ func TestStreamArgs(t *testing.T) {
 		})
 	}
 }
+
+func TestCheckFFmpegVersion(t *testing.T) {
+	for out, wantOK := range map[string]bool{
+		"ffmpeg version 9.1 Copyright (c) 2000-2026": true,
+		"ffmpeg version n9.1.2 Copyright":            true,
+		"ffmpeg version 9.1-static Copyright":        true,
+		"ffmpeg version 10.0 Copyright":              true,
+		"ffmpeg version N-117000-gabcdef Copyright":  true,
+		"ffmpeg version 9.0 Copyright":               false,
+		"ffmpeg version 7.1.1-1ubuntu1 Copyright":    false,
+		"something else":                             false,
+	} {
+		if err := checkFFmpegVersion(out); (err == nil) != wantOK {
+			t.Errorf("checkFFmpegVersion(%q) = %v, want ok %v", out, err, wantOK)
+		}
+	}
+
+	// the installed ffmpeg must pass too, otherwise the server wouldn't start
+	skipWithoutFFmpeg(t)
+	out, err := exec.Command("ffmpeg", "-version").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := checkFFmpegVersion(string(out)); err != nil {
+		t.Error(err)
+	}
+}

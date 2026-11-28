@@ -50,6 +50,10 @@ timelapse:
   max_size: 80
   min_free: 10
 
+dvr:
+  dir: /var/lib/potok/dvr
+  max_size: 25
+
 streams:
   - name: My Camera
     url: rtsp://user:password@camera.example.com:554/stream
@@ -77,6 +81,8 @@ streams:
 | `timelapse.keep_videos` | How long films are kept, Go duration (default `9600h`, 400 days) |
 | `timelapse.max_size` | Maximum total size of all films in GB (default `50`) |
 | `timelapse.min_free` | Minimum free disk space in GB on the disk of `timelapse.dir` (default `10`) |
+| `dvr.dir` | Directory for the DVR segments (optional, DVR is off when not set) |
+| `dvr.max_size` | Maximum total size of all DVR segments in GB (default `25`) |
 | `streams` | The streams, see below |
 
 ## Defining Streams
@@ -138,6 +144,28 @@ Each day also keeps one snapshot at `timelapse.dir/snapshots/<Stream Name>/YYYY-
 ```
 http://localhost:53030/timelapse/<Stream Name>/YYYY-MM-DD.jpg
 ```
+
+## DVR
+
+With `dvr.dir` set, every stream with a `timelapse` is also recorded during its `hours` window so viewers can seek back through the day. The recording is one more output of the same ffmpeg process (no second camera connection): the final video (watermarks and scale applied) at 5 fps and 960 px wide, H.264 with a keyframe every 2 seconds, no audio. Streams without a timelapse get no DVR.
+
+Segments of 6 seconds are written to `dvr.dir/<Stream Name>/YYYY-MM-DD/HH-MM-SS_<duration in microseconds>.ts`, named by their Europe/Sarajevo start time. `dvr.dir` should not be inside `streaming.dir`, so `streaming.delete_contents_on_start` never wipes the recording.
+
+Once a minute (and on server start) retention runs over everything in `dvr.dir` (also cameras no longer in the config file):
+
+- days before today are deleted
+- segments outside the stream's `hours` window are deleted (ffmpeg records around the clock, so live is never interrupted)
+- while all segments take more than `dvr.max_size`, the oldest segment across all cameras is deleted
+
+The real bitrate depends on the camera image, check the size of a full day to tune `dvr.max_size`.
+
+The DVR playlist of today is built from the segments on disk on every request and served with `Cache-Control: no-cache` at:
+
+```
+http://localhost:53030/streaming/<Stream Name>/dvr.m3u8
+```
+
+It is an `EVENT` playlist with `#EXT-X-PROGRAM-DATE-TIME` on every segment and `#EXT-X-DISCONTINUITY` wherever the recording has a gap (camera down, ffmpeg restart). `#EXT-X-ENDLIST` is added once the window of the day is over. It returns 404 for streams without a DVR and while nothing has been recorded today. The live playlist also carries `#EXT-X-PROGRAM-DATE-TIME`, so a player can match the live edge with the DVR timeline.
 
 ## Development
 

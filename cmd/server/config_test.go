@@ -29,8 +29,8 @@ func TestLoadConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	if config.Server.Port != 53030 || config.Timelapse.KeepFrames != 48*time.Hour || config.Timelapse.KeepVideos != 9600*time.Hour ||
-		config.Timelapse.MaxSizeGB != 50 || config.Timelapse.MinFreeGB != 10 {
-		t.Errorf("defaults not applied: %+v %+v", config.Server, config.Timelapse)
+		config.Timelapse.MaxSizeGB != 50 || config.Timelapse.MinFreeGB != 10 || config.DVR.Dir != "" || config.DVR.MaxSizeGB != 25 {
+		t.Errorf("defaults not applied: %+v %+v %+v", config.Server, config.Timelapse, config.DVR)
 	}
 	if len(config.Streams) != 1 || config.Streams[0].RTSPTransport != "tcp" {
 		t.Errorf("streams: %+v", config.Streams)
@@ -51,8 +51,9 @@ func TestLoadConfig(t *testing.T) {
 func TestLoadConfigErrors(t *testing.T) {
 	for content, want := range map[string]string{
 		"streaming:\n  dir: /tmp/streams\n  dri: /tmp/typo\n": "field dri not found",
-		"streaming:\n  delete_contents_on_start: true\n":       "streaming.dir is required",
+		"streaming:\n  delete_contents_on_start: true\n":      "streaming.dir is required",
 		"streaming:\n  dir: /tmp/streams\nstreams:\n  - name: My Camera\n    url: rtsp://camera.example.com/stream\n    timelapse:\n      hours: \"07:00-22:00\"\n": "timelapse.dir is required",
+		"streaming:\n  dir: /tmp/streams\ndvr:\n  dir: /tmp/dvr\n  max_size: 0\n":                                                                                   "dvr.max_size must be positive",
 		// stream validation still runs inside the file
 		"streaming:\n  dir: /tmp/streams\nstreams:\n  - name: My Camera\n": "missing stream URL",
 	} {

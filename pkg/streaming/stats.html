@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- a status page left open in a tab keeps itself fresh -->
+<meta http-equiv="refresh" content="30">
+<title>potok stats</title>
+<style>
+  body { font: 15px/1.4 system-ui, sans-serif; background: #f4f5f7; color: #222; margin: 0; padding: 24px; }
+  main { max-width: 720px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 0 0 12px; color: #555; text-transform: uppercase; letter-spacing: .04em; }
+  .muted { color: #777; font-size: 13px; }
+  .card { background: #fff; border-radius: 8px; padding: 16px 20px; margin: 16px 0; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+  .bar { height: 12px; background: #e5e7eb; border-radius: 6px; overflow: hidden; margin: 8px 0; }
+  .bar div { height: 100%; }
+  .ok { background: #16a34a; } .dvr { background: #2563eb; } .warning { background: #eab308; } .critical { background: #dc2626; }
+  .text-ok { color: #16a34a; } .text-warning { color: #b45309; } .text-critical { color: #dc2626; }
+  table { width: 100%; border-collapse: collapse; }
+  td, th { text-align: left; padding: 6px 0; border-bottom: 1px solid #f0f0f0; }
+  th { font-weight: 600; color: #555; font-size: 13px; }
+  td.num, th.num { text-align: right; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; color: #fff; font-size: 12px; font-weight: 600; }
+  .disk + .disk { margin-top: 16px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>potok stats</h1>
+  <div class="muted">{{.GeneratedAt.Format "2006-01-02 15:04:05 UTC"}}, refreshes every 30s</div>
+
+  <div class="card">
+    <h2>Disks</h2>
+    {{range .Disks}}
+    <div class="disk">
+      <div><strong>{{.Path}}</strong> <span class="muted">({{range $i, $d := .Dirs}}{{if $i}}, {{end}}{{$d}}{{end}})</span></div>
+      <div class="bar"><div class="{{.Status}}" style="width: {{printf "%.1f" .UsedPercent}}%"></div></div>
+      <div><span class="text-{{.Status}}"><strong>{{printf "%.1f" .UsedPercent}}% used</strong></span> - {{.Used.Human}} of {{.Total.Human}}, {{.Free.Human}} free</div>
+    </div>
+    {{else}}
+    <div class="muted">no disks found</div>
+    {{end}}
+  </div>
+
+  <div class="card">
+    <h2>Space Usage</h2>
+    <table>
+      {{with .Usage.Streams}}<tr><td>Streams</td><td class="num">{{.Human}}</td></tr>{{end}}
+      {{with .Usage.DVR}}<tr><td>DVR</td><td class="num">{{.Human}}</td></tr>{{end}}
+      {{with .Usage.Timelapse}}
+      <tr><td>Timelapse</td><td class="num">{{.Total.Human}}</td></tr>
+      <tr><td class="muted">&nbsp;&nbsp;frames</td><td class="num muted">{{.Frames.Human}}</td></tr>
+      <tr><td class="muted">&nbsp;&nbsp;videos</td><td class="num muted">{{.Videos.Human}}</td></tr>
+      <tr><td class="muted">&nbsp;&nbsp;snapshots</td><td class="num muted">{{.Snapshots.Human}}</td></tr>
+      {{end}}
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>System</h2>
+    <table>
+      <tr><td>CPU</td><td class="num">{{printf "%.1f" .CPU.Percent}}% of {{.CPU.Cores}} cores</td></tr>
+      <tr><td>Load</td><td class="num">{{range $i, $l := .CPU.Load}}{{if $i}} / {{end}}{{printf "%.2f" $l}}{{end}}</td></tr>
+      <tr><td>Memory</td><td class="num">{{.Memory.Used.Human}} of {{.Memory.Total.Human}} ({{printf "%.1f" .Memory.Percent}}%)</td></tr>
+      <tr><td>ffmpeg</td><td class="num">{{.FFmpeg.Processes}} processes, {{printf "%.1f" .FFmpeg.CPUPercent}}% CPU, {{.FFmpeg.Memory.Human}}</td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>Streams</h2>
+    <table>
+      <tr><th>Name</th><th>Status</th><th class="num">ffmpeg CPU</th><th class="num">ffmpeg memory</th></tr>
+      {{range .Streams}}
+      <tr>
+        <td>{{.Name}}</td>
+        <td>
+          {{if .Live}}<span class="badge ok">live</span>{{else}}<span class="badge critical">down</span>{{end}}
+          {{if .DVRRecording}}<span class="badge dvr">dvr</span>{{end}}
+          {{if not .Live}}<span class="muted">{{with .LastUpdateSeconds}}last update {{.}}s ago{{else}}never updated{{end}}</span>{{end}}
+        </td>
+        {{with .FFmpeg}}<td class="num">{{printf "%.1f" .CPUPercent}}%</td><td class="num">{{.Memory.Human}}</td>{{else}}<td class="num muted">-</td><td class="num muted">-</td>{{end}}
+      </tr>
+      {{end}}
+    </table>
+  </div>
+</main>
+</body>
+</html>

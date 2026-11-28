@@ -167,6 +167,32 @@ http://localhost:53030/streaming/<Stream Name>/dvr.m3u8
 
 It is an `EVENT` playlist with `#EXT-X-PROGRAM-DATE-TIME` on every segment and `#EXT-X-DISCONTINUITY` wherever the recording has a gap (camera down, ffmpeg restart). `#EXT-X-ENDLIST` is added once the window of the day is over. It returns 404 for streams without a DVR and while nothing has been recorded today. The live playlist also carries `#EXT-X-PROGRAM-DATE-TIME`, so a player can match the live edge with the DVR timeline.
 
+## Stats
+
+With the `POTOK_STATS_TOKEN` environment variable set, a status page and its data are served at:
+
+```
+http://localhost:53030/stats?token=<token>
+http://localhost:53030/stats.html?token=<token>
+http://localhost:53030/stats.json?token=<token>
+http://localhost:53030/stats.yaml?token=<token>
+http://localhost:53030/stats.yml?token=<token>
+```
+
+Every route returns 404 when the token is missing or wrong, and when `POTOK_STATS_TOKEN` is not set. Responses are never cached, and each request takes about half a second because CPU usage is sampled over that window.
+
+The JSON and YAML contain the same keys. Every size is an object with `bytes` and `human` (SI units, e.g. `{"bytes": 8140000000, "human": "8.1 GB"}`):
+
+- `disks`: every distinct disk holding `streaming.dir`, `timelapse.dir` or `dvr.dir` with total, used and free space, and `status` `ok`, `warning` (80% used) or `critical` (90% used)
+- `usage`: space taken by `streaming.dir`, `dvr.dir` and `timelapse.dir` (also split into frames, videos and snapshots), `null` for a dir that is not configured
+- `cpu`, `memory`: CPU usage of all cores (0-100), core count, load average and memory of the host
+- `ffmpeg`: CPU (per core, like `top`, so it goes above 100) and memory of all ffmpeg processes of the server, including timelapse film builds
+- `streams`: per stream whether it is live (live playlist rewritten within the last 10 seconds), the age of the live playlist, whether the DVR is recording, and the CPU and memory of its ffmpeg
+
+The HTML page shows the same data and refreshes itself every 30 seconds.
+
+![stats page](docs/stats.png)
+
 ## Development
 
 [mise](https://mise.jdx.dev/) installs the ffmpeg version pinned in `mise.toml` (9.1.0, with libx264 and ffprobe). Run the checks through `mise x` so the tests use it:

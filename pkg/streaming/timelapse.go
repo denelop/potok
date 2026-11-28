@@ -59,7 +59,15 @@ func startTimelapse(ctx context.Context, timelapseStreams []*Stream) {
 
 			now := time.Now().In(timelapseLocation)
 			for _, stream := range timelapseStreams {
-				if !stream.Timelapse.InWindow(now) {
+				// the daily snapshot follows the live one until the middle of the window and then
+				// stops, so each day keeps a daylight frame. a day without one (server started after
+				// the middle) gets the first fresh snapshot at any time, which then stays. it lives in
+				// timelapse.dir so streaming.delete_contents_on_start keeps it
+				snapshotsDir := config.Timelapse.Dir.Join("snapshots", stream.Name)
+				daily := snapshotsDir.Join(now.Format(dateLayout) + ".jpg")
+				writeDaily := stream.Timelapse.InFirstHalf(now) || !daily.Exists()
+				inWindow := stream.Timelapse.InWindow(now)
+				if !inWindow && !writeDaily {
 					continue
 				}
 				snapshot := config.Streaming.Dir.Join(stream.Name, SNAPSHOT_NAME)
@@ -73,26 +81,24 @@ func startTimelapse(ctx context.Context, timelapseStreams []*Stream) {
 					continue
 				}
 				// write to tmp then rename so the film builder never picks up a partial jpg
-				dir := config.Timelapse.Dir.Join("frames", stream.Name, now.Format(dateLayout))
-				frame := dir.Join(now.Format("15-04-05") + ".jpg")
-				tmp := dir.Join(frame.Name() + ".tmp")
-				err = dir.MakeAllDirs()
-				if err == nil {
-					err = tmp.WriteAll(data)
-				}
-				if err == nil {
-					err = os.Rename(tmp.AbsPath(), frame.AbsPath())
-				}
-				if err != nil {
-					log.Error("Writing timelapse frame").Str("stream", stream.Name).Err(err).Log()
+				if inWindow {
+					dir := config.Timelapse.Dir.Join("frames", stream.Name, now.Format(dateLayout))
+					frame := dir.Join(now.Format("15-04-05") + ".jpg")
+					tmp := dir.Join(frame.Name() + ".tmp")
+					err = dir.MakeAllDirs()
+					if err == nil {
+						err = tmp.WriteAll(data)
+					}
+					if err == nil {
+						err = os.Rename(tmp.AbsPath(), frame.AbsPath())
+					}
+					if err != nil {
+						log.Error("Writing timelapse frame").Str("stream", stream.Name).Err(err).Log()
+					}
 				}
 
-				// the daily snapshot follows the live one until the middle of the window and then
-				// stops, so each day keeps a daylight frame. it lives in timelapse.dir so
-				// streaming.delete_contents_on_start keeps it, the .tmp name is never served by the handler
-				if stream.Timelapse.InFirstHalf(now) {
-					snapshotsDir := config.Timelapse.Dir.Join("snapshots", stream.Name)
-					daily := snapshotsDir.Join(now.Format(dateLayout) + ".jpg")
+				// the .tmp name is never served by the handler
+				if writeDaily {
 					tmp := snapshotsDir.Join(daily.Name() + ".tmp")
 					err = snapshotsDir.MakeAllDirs()
 					if err == nil {

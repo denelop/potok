@@ -146,9 +146,12 @@ func Start(ctx context.Context, stream *Stream) error {
 	if err = cmd.Start(); err != nil {
 		return err
 	}
+	// the stats page samples cpu and memory of the live ffmpeg by this pid
+	ffmpegPIDs.Store(stream.Name, cmd.Process.Pid)
 
 	go func() {
 		err := cmd.Wait()
+		ffmpegPIDs.Delete(stream.Name)
 		if err != nil {
 			log.Error("ffmpeg error").
 				Err(err).

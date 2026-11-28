@@ -25,4 +25,8 @@ func API(router *mux.Router) {
 		streaming.TIMELAPSE_HTTP_PATH,
 		streaming.TimelapseHandler,
 	).Methods("GET")
+	// html, json and yaml stats, all behind ?token= and a 404 without it
+	for _, statsPath := range []string{"/stats", "/stats.html", "/stats.json", "/stats.yaml", "/stats.yml"} {
+		router.HandleFunc(statsPath, streaming.StatsHandler).Methods("GET")
+	}
 }

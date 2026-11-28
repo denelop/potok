@@ -42,6 +42,18 @@ func TestTimelapseWindow(t *testing.T) {
 		}
 	}
 
+	// the daily snapshot stops at the middle of the window, 14:30 here
+	for s, want := range map[string]bool{
+		"2025-01-15 06:59:59": false,
+		"2025-01-15 07:00:00": true,
+		"2025-01-15 14:29:59": true,
+		"2025-01-15 14:30:00": false,
+	} {
+		if got := timelapse.InFirstHalf(at(s)); got != want {
+			t.Errorf("InFirstHalf(%s) = %v, want %v", s, got, want)
+		}
+	}
+
 	now := at("2025-01-15 12:00:00")
 	if !timelapse.WindowOver("2025-01-14", now) || timelapse.WindowOver("2025-01-15", now) {
 		t.Error("yesterday should be over, today at noon not")

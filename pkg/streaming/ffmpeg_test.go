@@ -142,11 +142,6 @@ func TestStreamArgs(t *testing.T) {
 			if snapshot.Exists() != stream.HasSnapshot() {
 				t.Fatalf("snapshot exists %v, want %v", snapshot.Exists(), stream.HasSnapshot())
 			}
-			// the daily snapshot is written next to the live one, named after the current date
-			daily, err := streamDir.ListDirMax(-1, "snapshot-*.jpg")
-			if err != nil || (len(daily) == 1) != stream.HasSnapshot() {
-				t.Fatalf("daily snapshots %v, %v, want one %v", daily, err, stream.HasSnapshot())
-			}
 			if !stream.HasSnapshot() {
 				return
 			}

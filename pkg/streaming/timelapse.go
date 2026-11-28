@@ -144,11 +144,26 @@ func buildTimelapseFilms(ctx context.Context, timelapseStreams []*Stream) {
 			}
 			// the .tmp output keeps half built films out of index.json and the http handler
 			tmp := videosDir.Join(date + ".mp4.tmp")
-			// shortcut: glob input breaks on stream names with glob chars (*?[]), switch to the concat demuxer if that ever matters
+			// frames go through an ffconcat list instead of an image2 glob so any stream name works,
+			// names are HH-MM-SS so sorting them is chronological
+			sort.Slice(frames, func(i, j int) bool { return frames[i].Name() < frames[j].Name() })
+			list := "ffconcat version 1.0\n"
+			for _, frame := range frames {
+				// single quoted, a ' inside closes the quote, adds an escaped ' and reopens
+				list += "file '" + strings.ReplaceAll(frame.AbsPath(), "'", `'\''`) + "'\n"
+			}
+			listFile := videosDir.Join(date + ".ffconcat.tmp")
+			err = listFile.WriteAllString(list)
+			if err != nil {
+				log.Error("Writing timelapse frames list").Str("stream", stream.Name).Str("date", date).Err(err).Log()
+				continue
+			}
 			cmd := exec.CommandContext(ctx, "nice", "-n", "19", "ffmpeg",
 				"-y", "-nostats", "-loglevel", "warning",
-				"-framerate", fmt.Sprint(timelapseFPS),
-				"-pattern_type", "glob", "-i", dayDir.Join("*.jpg").AbsPath(),
+				// input -r gives every frame of the list a constant 1/25s timestamp,
+				// safe 0 allows the absolute paths in the list
+				"-r", fmt.Sprint(timelapseFPS),
+				"-f", "concat", "-safe", "0", "-i", listFile.AbsPath(),
 				"-vf", "scale=1920:-2",
 				"-c:v", "libx264",
 				"-preset", "veryfast",
@@ -159,6 +174,7 @@ func buildTimelapseFilms(ctx context.Context, timelapseStreams []*Stream) {
 			)
 			log.Info("Building timelapse film").Str("stream", stream.Name).Str("date", date).Int("frames", len(frames)).Log()
 			out, err := cmd.CombinedOutput()
+			_ = listFile.Remove()
 			if err == nil {
 				err = os.Rename(tmp.AbsPath(), film.AbsPath())
 			}

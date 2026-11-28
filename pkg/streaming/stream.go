@@ -137,7 +137,7 @@ func (timelapse *StreamTimelapse) WindowOver(date string, now time.Time) bool {
 	return date < today || (date == today && sinceMidnight(now) >= timelapse.end)
 }
 
-func (stream *Stream) UnmarshalYAML(unmarshal func(interface{}) error) error {
+func (stream *Stream) UnmarshalYAML(unmarshal func(any) error) error {
 	type WithDefaultsStream Stream // we create a new temp type to avoid infinite recursion
 	withDefaultsStream := WithDefaultsStream{
 		RTSPTransport: RTSPTransportTCP,

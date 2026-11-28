@@ -20,7 +20,8 @@ import (
 func Handler(res http.ResponseWriter, req *http.Request) {
 	requestID := golog.GetOrCreateRequestUUID(req)
 	res.Header().Set("X-Request-ID", golog.FormatUUID(requestID))
-	req = golog.RequestWithAttribs(req, golog.UUID{Key: "requestID", Val: requestID})
+	// golog attribs are pointers built via constructors
+	req = golog.RequestWithAttribs(req, golog.NewUUID("requestID", requestID))
 
 	ctx := req.Context()
 
@@ -75,7 +76,8 @@ func Handler(res http.ResponseWriter, req *http.Request) {
 func TimelapseHandler(res http.ResponseWriter, req *http.Request) {
 	requestID := golog.GetOrCreateRequestUUID(req)
 	res.Header().Set("X-Request-ID", golog.FormatUUID(requestID))
-	req = golog.RequestWithAttribs(req, golog.UUID{Key: "requestID", Val: requestID})
+	// golog attribs are pointers built via constructors
+	req = golog.RequestWithAttribs(req, golog.NewUUID("requestID", requestID))
 
 	ctx := req.Context()
 

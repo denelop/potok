@@ -11,7 +11,9 @@ import (
 	"time"
 
 	"github.com/domonda/go-errs"
-	"gopkg.in/yaml.v3"
+	"github.com/ungerik/go-fs"
+	// maintained fork of gopkg.in/yaml.v3, same api
+	"go.yaml.in/yaml/v3"
 )
 
 var streams []*Stream
@@ -22,6 +24,21 @@ func StartAll(ctx context.Context) (err error) {
 
 	log.Info("Starting all").
 		Log()
+
+	err = loadConfig()
+	if err != nil {
+		return err
+	}
+
+	// fail fast instead of crash looping ffmpeg on options an older version doesn't know
+	version, err := exec.CommandContext(ctx, "ffmpeg", "-version").Output()
+	if err != nil {
+		return errs.Errorf("running ffmpeg -version: %w", err)
+	}
+	err = checkFFmpegVersion(string(version))
+	if err != nil {
+		return err
+	}
 
 	fileBytes, err := config.StreamFile.ReadAllContext(ctx)
 	if err != nil {
@@ -67,6 +84,24 @@ func StartAll(ctx context.Context) (err error) {
 	return nil
 }
 
+// checkFFmpegVersion returns an error if the `ffmpeg -version` output is older than 9.1.
+// git builds ("N-12345-g...") have no comparable version and pass
+func checkFFmpegVersion(versionOutput string) error {
+	// first line looks like "ffmpeg version 9.1 Copyright ...", "n9.1" or "9.1-static" on some builds
+	fields := strings.Fields(versionOutput)
+	if len(fields) < 3 || fields[0] != "ffmpeg" || fields[1] != "version" {
+		return errs.Errorf("unexpected ffmpeg -version output: %q", versionOutput)
+	}
+	var major, minor int
+	if _, err := fmt.Sscanf(strings.TrimPrefix(fields[2], "n"), "%d.%d", &major, &minor); err != nil {
+		return nil
+	}
+	if major < 9 || (major == 9 && minor < 1) {
+		return errs.Errorf("ffmpeg %s is too old, potok requires ffmpeg 9.1 or newer", fields[2])
+	}
+	return nil
+}
+
 func Start(ctx context.Context, stream *Stream) error {
 	log := log.With().Ctx(ctx).
 		StructFields(stream).
@@ -76,15 +111,84 @@ func Start(ctx context.Context, stream *Stream) error {
 	log.Info("Starting").
 		Log()
 
+	streamDir := config.Dir.Join(stream.Name)
+	err := streamDir.MakeAllDirs()
+	if err != nil {
+		return err
+	}
+
+	args, err := streamArgs(stream, []string{
+		"-rtsp_transport", string(stream.RTSPTransport),
+		"-timeout", fmt.Sprint(30_000000), // socket TCP I/O timeout in microseconds
+		"-i", stream.URL,
+	}, streamDir)
+	if err != nil {
+		return err
+	}
+
+	// truncated on every (re)start so it only holds the log of the running ffmpeg
+	streamOut := streamDir.Join("stream.out")
+	streamFile := streamDir.Join("stream.m3u8")
+
+	log.Debug("ffmpeg").
+		Str("args", strings.Join(args, " ")).
+		Str("out", streamOut.AbsPath()).
+		Str("stream", streamFile.AbsPath()).
+		Log()
+
+	cmd := exec.CommandContext(ctx, "ffmpeg", args...)
+	out, err := os.Create(streamOut.AbsPath())
+	if err != nil {
+		return err
+	}
+	defer out.Close()
+
+	cmd.Stdout = out
+	cmd.Stderr = out
+
+	if err = cmd.Start(); err != nil {
+		return err
+	}
+
+	go func() {
+		err := cmd.Wait()
+		if err != nil {
+			log.Error("ffmpeg error").
+				Err(err).
+				Str("out", streamOut.AbsPath()).
+				Log()
+		} else {
+			log.Info("ffmpeg done").
+				Str("out", streamOut.AbsPath()).
+				Log()
+		}
+
+		log.Info("Restarting after 3 seconds").
+			Log()
+		time.Sleep(time.Second * 3)
+
+		err = Start(ctx, stream)
+		if err != nil {
+			log.Error("Restart error (will not restart again)").
+				Err(err).
+				Log()
+		}
+	}()
+
+	return nil
+}
+
+// streamArgs returns the ffmpeg args that transcode the input args (everything up to and
+// including -i) into hls and the optional snapshot inside streamDir. the input is passed in
+// so tests can feed a generated source instead of a camera
+func streamArgs(stream *Stream, input []string, streamDir fs.File) ([]string, error) {
 	var args []string
 
 	// keep stream.out small, ffmpeg would otherwise log progress stats forever
 	args = append(args, "-nostats", "-loglevel", "warning")
 
 	// input stream
-	args = append(args, "-rtsp_transport", string(stream.RTSPTransport))
-	args = append(args, "-timeout", fmt.Sprint(30_000000)) // socket TCP I/O timeout in microseconds
-	args = append(args, "-i", stream.URL)
+	args = append(args, input...)
 
 	// filters
 	filterComplex := new(bytes.Buffer)
@@ -94,7 +198,7 @@ func Start(ctx context.Context, stream *Stream) error {
 			// inputs
 			for _, watermark := range stream.Watermarks {
 				if !watermark.File.Exists() {
-					return errs.Errorf("watermark file %q does not exist", watermark.File.Path())
+					return nil, errs.Errorf("watermark file %q does not exist", watermark.File.Path())
 				}
 				args = append(args, "-i", watermark.File.Path())
 			}
@@ -163,7 +267,7 @@ func Start(ctx context.Context, stream *Stream) error {
 	}
 
 	if filterComplex.Len() > 0 {
-		args = append(args, "-filter_complex", strings.ReplaceAll(strings.ReplaceAll(filterComplex.String(), "\n", ""), "\t", ""))
+		args = append(args, "-filter_complex", filterComplex.String())
 	}
 
 	// labeled filter outputs are not auto mapped, so pick the hls branch and keep the
@@ -180,8 +284,9 @@ func Start(ctx context.Context, stream *Stream) error {
 		"-master_pl_name", MASTER_PLAYLIST_NAME,
 	)
 
-	// output
+	// output, the x264 options below only apply to libx264 so it's picked explicitly
 	args = append(args,
+		"-c:v", "libx264",
 		// recommendations from https://trac.ffmpeg.org/wiki/Encode/H.264
 		// specifying the buffer and rate will make a bandwith entry in the master playlist for the #EXT-X-STREAM-INF
 		"-crf", "23",
@@ -190,15 +295,7 @@ func Start(ctx context.Context, stream *Stream) error {
 		"-preset", "superfast",
 		"-tune", "fastdecode",
 	)
-	streamDir := config.Dir.Join(stream.Name)
-	err := streamDir.MakeAllDirs()
-	if err != nil {
-		return err
-	}
-
-	streamOut := streamDir.Join("stream.out") // TODO: change out file if one exists
-	streamFile := streamDir.Join("stream.m3u8")
-	args = append(args, streamFile.AbsPath())
+	args = append(args, streamDir.Join("stream.m3u8").AbsPath())
 
 	// second output, image2 keeps overwriting the same file and atomic_writing goes
 	// through a .tmp + rename so readers never see a half written jpg
@@ -213,50 +310,5 @@ func Start(ctx context.Context, stream *Stream) error {
 		)
 	}
 
-	log.Debug("ffmpeg").
-		Str("args", strings.Join(args, " ")).
-		Str("out", streamOut.AbsPath()).
-		Str("stream", streamFile.AbsPath()).
-		Log()
-
-	cmd := exec.CommandContext(ctx, "ffmpeg", args...)
-	out, err := os.Create(streamOut.AbsPath())
-	if err != nil {
-		return err
-	}
-	defer out.Close()
-
-	cmd.Stdout = out
-	cmd.Stderr = out
-
-	if err = cmd.Start(); err != nil {
-		return err
-	}
-
-	go func() {
-		err := cmd.Wait()
-		if err != nil {
-			log.Error("ffmpeg error").
-				Err(err).
-				Str("out", streamOut.AbsPath()).
-				Log()
-		} else {
-			log.Info("ffmpeg done").
-				Str("out", streamOut.AbsPath()).
-				Log()
-		}
-
-		log.Info("Restarting after 3 seconds").
-			Log()
-		time.Sleep(time.Second * 3)
-
-		err = Start(ctx, stream)
-		if err != nil {
-			log.Error("Restart error (will not restart again)").
-				Err(err).
-				Log()
-		}
-	}()
-
-	return nil
+	return args, nil
 }

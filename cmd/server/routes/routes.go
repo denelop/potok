@@ -6,6 +6,16 @@ import (
 )
 
 func API(router *mux.Router) {
+	// dvr playlist and segments for streams with a dvr, registered first because mux takes the
+	// first matching route and dvr.m3u8 also matches the generic stream file route
+	router.HandleFunc(
+		streaming.DVR_PLAYLIST_HTTP_PATH,
+		streaming.DVRHandler,
+	).Methods("GET")
+	router.HandleFunc(
+		streaming.DVR_SEGMENT_HTTP_PATH,
+		streaming.DVRHandler,
+	).Methods("GET")
 	router.HandleFunc(
 		streaming.HTTP_PATH,
 		streaming.Handler,

@@ -22,6 +22,11 @@ const TIMELAPSE_HTTP_BASE_PATH = "/timelapse"
 const TIMELAPSE_HTTP_PATH = TIMELAPSE_HTTP_BASE_PATH + "/{" + HTTP_PATH_STREAM_NAME_PARAM + "}/{" + HTTP_PATH_FILE_PARAM + "}"
 const TIMELAPSE_INDEX_NAME = "index.json"
 
+// the dvr playlist sits next to the live one, its segments are served from the dvr.dir day dirs below it
+const DVR_PATH_DATE_PARAM = "date"
+const DVR_PLAYLIST_HTTP_PATH = HTTP_BASE_PATH + "/{" + HTTP_PATH_STREAM_NAME_PARAM + "}/dvr.m3u8"
+const DVR_SEGMENT_HTTP_PATH = HTTP_BASE_PATH + "/{" + HTTP_PATH_STREAM_NAME_PARAM + "}/dvr/{" + DVR_PATH_DATE_PARAM + "}/{" + HTTP_PATH_FILE_PARAM + "}"
+
 // Config is the streaming part of the config file, the server reads the file and hands it to StartAll.
 // Defaults and required fields are applied by the loader in cmd/server.
 type Config struct {
@@ -41,6 +46,16 @@ type Config struct {
 		MaxSizeGB  int64         `yaml:"max_size"`
 		MinFreeGB  int64         `yaml:"min_free"`
 	} `yaml:"timelapse"`
+
+	// DVR configures the daytime recording that viewers seek back in. It is off without a dir and
+	// only covers streams with a timelapse, because it reuses their hours window.
+	DVR struct {
+		// Dir holds the segments, one sub dir per stream and day. It sits outside streaming.dir
+		// so delete_contents_on_start keeps the recording of the day.
+		Dir fs.File `yaml:"dir"`
+		// MaxSizeGB caps the total size of all segments, the oldest ones are deleted first.
+		MaxSizeGB int64 `yaml:"max_size"`
+	} `yaml:"dvr"`
 
 	Streams []*Stream `yaml:"streams"`
 }

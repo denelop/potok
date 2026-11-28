@@ -62,6 +62,10 @@ func StartAll(ctx context.Context, cfg Config) (err error) {
 	if len(timelapseStreams) > 0 {
 		startTimelapse(ctx, timelapseStreams)
 	}
+	// retention runs over the whole dvr dir, so it also clears cameras removed from the config
+	if config.DVR.Dir != "" {
+		startDVR(ctx)
+	}
 
 	return nil
 }
@@ -99,11 +103,20 @@ func Start(ctx context.Context, stream *Stream) error {
 		return err
 	}
 
+	// the dvr is one more output of this ffmpeg, so it needs no second camera connection
+	dvr := dvrDir(stream)
+	if dvr != "" {
+		err = dvr.MakeAllDirs()
+		if err != nil {
+			return err
+		}
+	}
+
 	args, err := streamArgs(stream, []string{
 		"-rtsp_transport", string(stream.RTSPTransport),
 		"-timeout", fmt.Sprint(30_000000), // socket TCP I/O timeout in microseconds
 		"-i", stream.URL,
-	}, streamDir)
+	}, streamDir, dvr)
 	if err != nil {
 		return err
 	}
@@ -119,6 +132,8 @@ func Start(ctx context.Context, stream *Stream) error {
 		Log()
 
 	cmd := exec.CommandContext(ctx, "ffmpeg", args...)
+	// dvr segment names and day dirs come from ffmpeg's strftime, which uses the process TZ
+	cmd.Env = append(os.Environ(), "TZ="+dvrTZ)
 	out, err := os.Create(streamOut.AbsPath())
 	if err != nil {
 		return err
@@ -161,9 +176,10 @@ func Start(ctx context.Context, stream *Stream) error {
 }
 
 // streamArgs returns the ffmpeg args that transcode the input args (everything up to and
-// including -i) into hls and the optional snapshot inside streamDir. the input is passed in
-// so tests can feed a generated source instead of a camera
-func streamArgs(stream *Stream, input []string, streamDir fs.File) ([]string, error) {
+// including -i) into hls and the optional snapshot inside streamDir, plus the dvr segments
+// inside dvrDir when it's not empty. the input is passed in so tests can feed a generated
+// source instead of a camera
+func streamArgs(stream *Stream, input []string, streamDir, dvrDir fs.File) ([]string, error) {
 	var args []string
 
 	// keep stream.out small, ffmpeg would otherwise log progress stats forever
@@ -247,7 +263,13 @@ func streamArgs(stream *Stream, input []string, streamDir fs.File) ([]string, er
 				} else {
 					filterComplex.WriteString("[0:v]")
 				}
-				filterComplex.WriteString("split=2[hls][snapin];[snapin]fps=1/30[snap]")
+				if dvrDir != "" {
+					// the dvr only exists with a timelapse (which implies the snapshot), so it's a third
+					// branch of the same split. 5 fps at 960 px is plenty for looking back and cheap to encode
+					filterComplex.WriteString("split=3[hls][snapin][dvrin];[snapin]fps=1/30[snap];[dvrin]fps=5,scale=960:-2[dvr]")
+				} else {
+					filterComplex.WriteString("split=2[hls][snapin];[snapin]fps=1/30[snap]")
+				}
 			}
 		}
 	}
@@ -294,6 +316,37 @@ func streamArgs(stream *Stream, input []string, streamDir fs.File) ([]string, er
 			"-atomic_writing", "1",
 			"-q:v", "2",
 			streamDir.Join(SNAPSHOT_NAME).AbsPath(),
+		)
+	}
+
+	// third output, the dvr recording as 6s mpegts segments in a dir per day. a segment shows up
+	// under its final name only once it's complete, because the name carries its duration (%%t,
+	// in microseconds) which the dvr playlist uses as EXTINF. names are wall clock based so they
+	// never collide across ffmpeg restarts and the old ones stay. the muxer's own playlist is
+	// unused, the dvr playlist is built from the files on disk
+	if dvrDir != "" && stream.HasSnapshot() {
+		args = append(args,
+			"-map", "[dvr]",
+			"-c:v", "libx264",
+			"-preset", "veryfast",
+			// zerolatency drops the encoder lookahead, otherwise segments are opened (and named)
+			// seconds after their frames were captured and the wall clock names drift from the content
+			"-tune", "zerolatency",
+			"-crf", "26",
+			"-maxrate", "600k",
+			"-bufsize", "1200k",
+			// a keyframe every 2s at 5 fps, so seeking lands close and segments are exactly 6s
+			"-g", "10",
+			"-keyint_min", "10",
+			"-sc_threshold", "0",
+			"-f", "hls",
+			"-hls_time", "6",
+			"-hls_list_size", "1",
+			"-hls_flags", "temp_file+second_level_segment_duration",
+			"-strftime", "1",
+			"-strftime_mkdir", "1",
+			"-hls_segment_filename", dvrDir.Join("%Y-%m-%d", "%H-%M-%S_%%t.ts").AbsPath(),
+			dvrDir.Join("recording.m3u8").AbsPath(),
 		)
 	}
 

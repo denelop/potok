@@ -3,7 +3,9 @@ package streaming
 import (
 	"bytes"
 	"context"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -106,24 +108,35 @@ func TestStreamArgs(t *testing.T) {
 				{File: watermark, Opacity: 1, Position: StreamWatermarkPositionBottomRight},
 			},
 		},
+		// a timelapse stream gets the dvr output, Start passes a dvr dir only for those
+		"dvr": {Name: "My Camera", Timelapse: &StreamTimelapse{}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			streamDir := fs.File(t.TempDir()).Join(stream.Name)
 			if err := streamDir.MakeAllDirs(); err != nil {
 				t.Fatal(err)
 			}
+			var dvrDir fs.File
+			if stream.Timelapse != nil {
+				dvrDir = fs.File(t.TempDir()).Join(stream.Name)
+				if err := dvrDir.MakeAllDirs(); err != nil {
+					t.Fatal(err)
+				}
+			}
 			// a few seconds of generated video with audio stands in for the camera,
 			// as a single input because watermark inputs are numbered from 1
 			args, err := streamArgs(stream, []string{
 				"-f", "lavfi", "-i", "testsrc=size=640x360:rate=25:duration=3[out0];sine=duration=3[out1]",
-			}, streamDir)
+			}, streamDir, dvrDir)
 			if err != nil {
 				t.Fatal(err)
 			}
 			// the second run is a restart into the same dir with all outputs already there,
 			// which must overwrite them instead of exiting on ffmpeg's overwrite prompt
 			for range 2 {
-				if out, err := exec.Command("ffmpeg", args...).CombinedOutput(); err != nil {
+				cmd := exec.Command("ffmpeg", args...)
+				cmd.Env = append(os.Environ(), "TZ="+dvrTZ)
+				if out, err := cmd.CombinedOutput(); err != nil {
 					t.Fatalf("ffmpeg %v: %v\n%s", args, err, out)
 				}
 			}
@@ -140,6 +153,26 @@ func TestStreamArgs(t *testing.T) {
 			segments, err := streamDir.ListDirMax(-1, "*.ts")
 			if err != nil || len(segments) == 0 {
 				t.Errorf("no hls segments: %v", err)
+			}
+
+			if dvrDir != "" {
+				// finished segments in a day dir, named so the dvr playlist can read their start and duration
+				paths, _ := filepath.Glob(dvrDir.Join("*", "*").AbsPath())
+				var segment string
+				for _, p := range paths {
+					if _, ok := parseDVRSegment(filepath.Base(filepath.Dir(p)), filepath.Base(p)); ok {
+						segment = p
+					} else {
+						t.Errorf("unexpected dvr file %s", p)
+					}
+				}
+				if segment == "" {
+					t.Fatal("no dvr segments")
+				}
+				out, err := exec.Command("ffprobe", "-v", "error", "-show_entries", "stream=codec_name,width", "-of", "default=noprint_wrappers=1", segment).CombinedOutput()
+				if err != nil || !strings.Contains(string(out), "codec_name=h264") || !strings.Contains(string(out), "width=960") || strings.Contains(string(out), "codec_name=aac") {
+					t.Errorf("dvr segment: want h264 960 px without audio, got %v %s", err, out)
+				}
 			}
 
 			snapshot := streamDir.Join(SNAPSHOT_NAME)

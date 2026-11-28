@@ -48,6 +48,7 @@ func loadConfig() error {
 	config.Timelapse.KeepVideos = 9600 * time.Hour // 400 days
 	config.Timelapse.MaxSizeGB = 50
 	config.Timelapse.MinFreeGB = 10
+	config.DVR.MaxSizeGB = 25
 
 	decoder := yaml.NewDecoder(file)
 	decoder.KnownFields(true)
@@ -64,6 +65,10 @@ func loadConfig() error {
 		if stream.Timelapse != nil && config.Timelapse.Dir == "" {
 			return errs.New("timelapse.dir is required when a stream has a timelapse")
 		}
+	}
+	// dvr is optional, but a cap of 0 or less would delete every segment right after it's written
+	if config.DVR.Dir != "" && config.DVR.MaxSizeGB <= 0 {
+		return errs.New("dvr.max_size must be positive when dvr.dir is set")
 	}
 	return nil
 }

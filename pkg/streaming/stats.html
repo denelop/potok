@@ -22,8 +22,11 @@
   th { font-weight: 600; color: #555; font-size: 13px; }
   td.num, th.num { text-align: right; }
   .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; color: #fff; font-size: 12px; font-weight: 600; }
-  .disk + .disk, .links + .links { margin-top: 16px; }
-  .links ul { margin: 4px 0 0; padding-left: 20px; }
+  .disk + .disk { margin-top: 16px; }
+  /* the stream row and its links row read as one block, so only the links row draws the divider */
+  tr.stream td { border-bottom: 0; padding-top: 12px; }
+  tr.links td { padding-bottom: 12px; }
+  .links ul { margin: 0; padding-left: 20px; }
   .links details { margin: 2px 0 0; }
   .links summary { cursor: pointer; color: #555; }
   a { color: #2563eb; }
@@ -76,9 +79,9 @@
     <h2>Streams</h2>
     <table>
       <tr><th>Name</th><th>Status</th><th class="num">ffmpeg CPU</th><th class="num">ffmpeg memory</th></tr>
-      {{range .Streams}}
-      <tr>
-        <td>{{.Name}}</td>
+      {{range $stream := .Streams}}
+      <tr class="stream">
+        <td><strong>{{.Name}}</strong></td>
         <td>
           {{if .Live}}<span class="badge ok">live</span>{{else}}<span class="badge critical">down</span>{{end}}
           {{if .DVRRecording}}<span class="badge dvr">dvr</span>{{end}}
@@ -86,15 +89,8 @@
         </td>
         {{with .FFmpeg}}<td class="num">{{printf "%.1f" .CPUPercent}}%</td><td class="num">{{.Memory.Human}}</td>{{else}}<td class="num muted">-</td><td class="num muted">-</td>{{end}}
       </tr>
-      {{end}}
-    </table>
-  </div>
-
-  <div class="card">
-    <h2>Links</h2>
-    {{range $stream := .Streams}}
-    <div class="links">
-      <strong>{{.Name}}</strong>
+      <!-- the stream links sit right under its stats row -->
+      <tr class="links"><td colspan="4">
       <ul>{{range .Links}}<li><a href="{{.URL}}">{{.Name}}</a> <span class="muted">{{.URL}}</span>
         {{if and (eq .Name "Timelapse index") $stream.Timelapses}}
         <!-- the films hang below their index, collapsed by default because a year of films is a long list -->
@@ -104,8 +100,9 @@
         </details>
         {{end}}
       </li>{{end}}</ul>
-    </div>
-    {{end}}
+      </td></tr>
+      {{end}}
+    </table>
   </div>
 </main>
 </body>

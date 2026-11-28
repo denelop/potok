@@ -169,6 +169,10 @@ func streamArgs(stream *Stream, input []string, streamDir fs.File) ([]string, er
 	// keep stream.out small, ffmpeg would otherwise log progress stats forever
 	args = append(args, "-nostats", "-loglevel", "warning")
 
+	// restarts reuse the stream dir (snapshot.jpg and hls files survive), without -y ffmpeg
+	// asks to overwrite on a closed stdin and exits, so the stream never comes back
+	args = append(args, "-y")
+
 	// input stream
 	args = append(args, input...)
 

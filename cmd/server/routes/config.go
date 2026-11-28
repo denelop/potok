@@ -2,4 +2,5 @@ package routes
 
 import rootlog "github.com/domonda/golog/log"
 
-var log = rootlog.NewPackageLogger("routes")
+// named so the log prefix stays fixed instead of whatever golog derives from the package
+var log = rootlog.NewNamedPackageLogger("routes")

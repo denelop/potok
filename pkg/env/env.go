@@ -4,7 +4,7 @@ import (
 	"path"
 	"runtime"
 
-	goenv "github.com/caarlos0/env/v6"
+	goenv "github.com/caarlos0/env/v11"
 	"github.com/joho/godotenv"
 	"github.com/ungerik/go-fs"
 )
@@ -32,6 +32,6 @@ func init() {
 		Log()
 }
 
-func Parse(v interface{}) error {
+func Parse(v any) error {
 	return goenv.Parse(v)
 }

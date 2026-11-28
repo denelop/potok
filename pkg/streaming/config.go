@@ -24,7 +24,8 @@ const TIMELAPSE_HTTP_PATH = TIMELAPSE_HTTP_BASE_PATH + "/{" + HTTP_PATH_STREAM_N
 const TIMELAPSE_INDEX_NAME = "index.json"
 
 var (
-	log = rootlog.NewPackageLogger("stream")
+	// named so the log prefix stays fixed instead of whatever golog derives from the package
+	log = rootlog.NewNamedPackageLogger("stream")
 
 	config struct {
 		StreamFile            fs.File `env:"STREAMING_STREAMS_FILE,required"`

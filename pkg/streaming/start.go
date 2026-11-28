@@ -11,7 +11,8 @@ import (
 	"time"
 
 	"github.com/domonda/go-errs"
-	"gopkg.in/yaml.v3"
+	// maintained fork of gopkg.in/yaml.v3, same api
+	"go.yaml.in/yaml/v3"
 )
 
 var streams []*Stream

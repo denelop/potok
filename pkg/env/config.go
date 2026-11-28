@@ -4,4 +4,5 @@ import (
 	rootlog "github.com/domonda/golog/log"
 )
 
-var log = rootlog.NewPackageLogger("env")
+// named so the log prefix stays fixed instead of whatever golog derives from the package
+var log = rootlog.NewNamedPackageLogger("env")

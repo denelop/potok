@@ -335,20 +335,21 @@ func collectStats(now time.Time) *Stats {
 		if pid, ok := ffmpegPIDs.Load(stream.Name); ok {
 			s.FFmpeg = procs[int32(pid.(int))]
 		}
-		// every route that serves something for this stream, escaped because names have spaces
+		// every route that serves something for this stream, escaped because names have spaces.
+		// snapshots sit together, and the timelapse index goes last so the html can hang the films below it
 		name := url.PathEscape(stream.Name)
 		s.Links = []StatsLink{{"Live playlist", HTTP_BASE_PATH + "/" + name + "/" + MASTER_PLAYLIST_NAME}}
 		if stream.HasSnapshot() {
 			s.Links = append(s.Links, StatsLink{"Snapshot", HTTP_BASE_PATH + "/" + name + "/" + SNAPSHOT_NAME})
 		}
+		if stream.Timelapse != nil {
+			s.Links = append(s.Links, StatsLink{"Daily snapshot", TIMELAPSE_HTTP_BASE_PATH + "/" + name + "/" + now.In(timelapseLocation).Format(dateLayout) + ".jpg"})
+		}
 		if dvrDir(stream) != "" {
 			s.Links = append(s.Links, StatsLink{"DVR playlist", HTTP_BASE_PATH + "/" + name + "/dvr.m3u8"})
 		}
 		if stream.Timelapse != nil {
-			s.Links = append(s.Links,
-				StatsLink{"Timelapse index", TIMELAPSE_HTTP_BASE_PATH + "/" + name + "/" + TIMELAPSE_INDEX_NAME},
-				StatsLink{"Daily snapshot", TIMELAPSE_HTTP_BASE_PATH + "/" + name + "/" + now.In(timelapseLocation).Format(dateLayout) + ".jpg"},
-			)
+			s.Links = append(s.Links, StatsLink{"Timelapse index", TIMELAPSE_HTTP_BASE_PATH + "/" + name + "/" + TIMELAPSE_INDEX_NAME})
 		}
 		// same dates as the timelapse index.json, linked to their films
 		if stream.Timelapse != nil {

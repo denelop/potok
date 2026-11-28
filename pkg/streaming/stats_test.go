@@ -84,7 +84,7 @@ func TestStatsHandler(t *testing.T) {
 		t.Errorf("streams: %+v", stats.Streams)
 	}
 	// the links are part of the data, not only the html page
-	if links := stats.Streams[0].Links; len(links) != 4 || links[0] != (StatsLink{"Live playlist", "/streaming/Live%20Cam/playlist.m3u8"}) {
+	if links := stats.Streams[0].Links; len(links) != 4 || links[0] != (StatsLink{"Live playlist", "/streaming/Live%20Cam/playlist.m3u8"}) || links[1].Name != "Snapshot" || links[2].Name != "Daily snapshot" || links[3].Name != "Timelapse index" {
 		t.Errorf("links: %+v", links)
 	}
 	// the one film on disk, and no list at all for the stream without a timelapse

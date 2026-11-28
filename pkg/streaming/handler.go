@@ -99,22 +99,11 @@ func TimelapseHandler(res http.ResponseWriter, req *http.Request) {
 			videosDir := config.Timelapse.Dir.Join("videos", streamName)
 
 			if file == TIMELAPSE_INDEX_NAME {
-				// built from the dir listing on every request, it's tiny and always fresh this way
-				dates := []string{}
-				if videosDir.IsDir() {
-					err := videosDir.ListDir(func(film fs.File) error {
-						date := strings.TrimSuffix(film.Name(), ".mp4")
-						if _, err := time.Parse(dateLayout, date); err == nil {
-							dates = append(dates, date)
-						}
-						return nil
-					}, "*.mp4")
-					if err != nil {
-						httperr.WriteInternalServerError(err, res)
-						return
-					}
+				dates, err := timelapseDates(streamName)
+				if err != nil {
+					httperr.WriteInternalServerError(err, res)
+					return
 				}
-				sort.Strings(dates)
 
 				res.Header().Set("content-type", "application/json")
 				res.Header().Set("Cache-Control", "no-cache")
@@ -143,6 +132,27 @@ func TimelapseHandler(res http.ResponseWriter, req *http.Request) {
 	}
 
 	httperr.NotFound.ServeHTTP(res, req)
+}
+
+// timelapseDates lists the dates (YYYY-MM-DD, ascending) that have a finished film for streamName.
+// built from the dir listing on every call, it's tiny and always fresh this way
+func timelapseDates(streamName string) ([]string, error) {
+	videosDir := config.Timelapse.Dir.Join("videos", streamName)
+	dates := []string{}
+	if videosDir.IsDir() {
+		err := videosDir.ListDir(func(film fs.File) error {
+			date := strings.TrimSuffix(film.Name(), ".mp4")
+			if _, err := time.Parse(dateLayout, date); err == nil {
+				dates = append(dates, date)
+			}
+			return nil
+		}, "*.mp4")
+		if err != nil {
+			return nil, err
+		}
+	}
+	sort.Strings(dates)
+	return dates, nil
 }
 
 // serveFile serves a local file with http.ServeContent so Range requests and

@@ -187,7 +187,7 @@ The JSON and YAML contain the same keys. Every size is an object with `bytes` an
 - `usage`: space taken by `streaming.dir`, `dvr.dir` and `timelapse.dir` (also split into frames, videos and snapshots), `null` for a dir that is not configured
 - `cpu`, `memory`: CPU usage of all cores (0-100), core count, load average and memory of the host
 - `ffmpeg`: CPU (per core, like `top`, so it goes above 100) and memory of all ffmpeg processes of the server, including timelapse film builds
-- `streams`: per stream whether it is live (live playlist rewritten within the last 10 seconds), the age of the live playlist, whether the DVR is recording, the CPU and memory of its ffmpeg, and `links` (`name` and `url`) to everything served for it (live playlist, snapshot, DVR playlist, timelapse index and today's daily snapshot, depending on its config)
+- `streams`: per stream whether it is live (live playlist rewritten within the last 10 seconds), the age of the live playlist, whether the DVR is recording, the CPU and memory of its ffmpeg, and `links` (`name` and `url`) to everything served for it (live playlist, snapshot, DVR playlist, timelapse index and today's daily snapshot, depending on its config), and `timelapses` (`date` and `url`) for every finished film, the same dates as its timelapse index (`null` without a timelapse)
 
 The HTML page shows the same data and refreshes itself every 30 seconds.
 

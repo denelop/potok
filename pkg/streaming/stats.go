@@ -138,6 +138,14 @@ type StatsStream struct {
 	FFmpeg *StatsProcess `json:"ffmpeg" yaml:"ffmpeg"`
 	// Links are the urls served for the stream, depending on its config.
 	Links []StatsLink `json:"links" yaml:"links"`
+	// Timelapses are the finished films of the stream, oldest first, null without a timelapse.
+	Timelapses []StatsTimelapse `json:"timelapses" yaml:"timelapses"`
+}
+
+// StatsTimelapse is a finished timelapse film, its url is relative to the server root.
+type StatsTimelapse struct {
+	Date string `json:"date" yaml:"date"`
+	URL  string `json:"url" yaml:"url"`
 }
 
 // StatsLink is a url served for a stream, relative to the server root.
@@ -341,6 +349,17 @@ func collectStats(now time.Time) *Stats {
 				StatsLink{"Timelapse index", TIMELAPSE_HTTP_BASE_PATH + "/" + name + "/" + TIMELAPSE_INDEX_NAME},
 				StatsLink{"Daily snapshot", TIMELAPSE_HTTP_BASE_PATH + "/" + name + "/" + now.In(timelapseLocation).Format(dateLayout) + ".jpg"},
 			)
+		}
+		// same dates as the timelapse index.json, linked to their films
+		if stream.Timelapse != nil {
+			dates, err := timelapseDates(stream.Name)
+			if err != nil {
+				log.Error("Listing timelapse films").Str("stream", stream.Name).Err(err).Log()
+			}
+			s.Timelapses = []StatsTimelapse{}
+			for _, date := range dates {
+				s.Timelapses = append(s.Timelapses, StatsTimelapse{date, TIMELAPSE_HTTP_BASE_PATH + "/" + name + "/" + date + ".mp4"})
+			}
 		}
 		stats.Streams = append(stats.Streams, s)
 	}

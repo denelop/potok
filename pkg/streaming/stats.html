@@ -24,6 +24,8 @@
   .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; color: #fff; font-size: 12px; font-weight: 600; }
   .disk + .disk, .links + .links { margin-top: 16px; }
   .links ul { margin: 4px 0 0; padding-left: 20px; }
+  .links details { margin: 4px 0 0 20px; }
+  .links summary { cursor: pointer; color: #555; }
   a { color: #2563eb; }
 </style>
 </head>
@@ -94,6 +96,13 @@
     <div class="links">
       <strong>{{.Name}}</strong>
       <ul>{{range .Links}}<li><a href="{{.URL}}">{{.Name}}</a> <span class="muted">{{.URL}}</span></li>{{end}}</ul>
+      {{if .Timelapses}}
+      <!-- collapsed by default, a year of films is a long list -->
+      <details>
+        <summary>Timelapses ({{len .Timelapses}})</summary>
+        <ul>{{range .Timelapses}}<li><a href="{{.URL}}">{{.Date}}</a></li>{{end}}</ul>
+      </details>
+      {{end}}
     </div>
     {{end}}
   </div>

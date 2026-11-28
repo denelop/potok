@@ -88,11 +88,16 @@ func startTimelapse(ctx context.Context, timelapseStreams []*Stream) {
 				}
 
 				// the daily snapshot follows the live one until the middle of the window and then
-				// stops, so each day keeps a daylight frame. the .tmp name is never served by the handler
+				// stops, so each day keeps a daylight frame. it lives in timelapse.dir so
+				// streaming.delete_contents_on_start keeps it, the .tmp name is never served by the handler
 				if stream.Timelapse.InFirstHalf(now) {
-					daily := config.Streaming.Dir.Join(stream.Name, "snapshot-"+now.Format(dateLayout)+".jpg")
-					tmp := daily.Dir().Join(daily.Name() + ".tmp")
-					err = tmp.WriteAll(data)
+					snapshotsDir := config.Timelapse.Dir.Join("snapshots", stream.Name)
+					daily := snapshotsDir.Join(now.Format(dateLayout) + ".jpg")
+					tmp := snapshotsDir.Join(daily.Name() + ".tmp")
+					err = snapshotsDir.MakeAllDirs()
+					if err == nil {
+						err = tmp.WriteAll(data)
+					}
 					if err == nil {
 						err = os.Rename(tmp.AbsPath(), daily.AbsPath())
 					}

@@ -71,7 +71,7 @@ func Handler(res http.ResponseWriter, req *http.Request) {
 	httperr.NotFound.ServeHTTP(res, req)
 }
 
-// TimelapseHandler serves the daily timelapse films and an index.json of the available dates
+// TimelapseHandler serves the daily timelapse films, the daily snapshots and an index.json of the available dates
 // for streams that have a timelapse configured.
 func TimelapseHandler(res http.ResponseWriter, req *http.Request) {
 	requestID := golog.GetOrCreateRequestUUID(req)
@@ -124,12 +124,20 @@ func TimelapseHandler(res http.ResponseWriter, req *http.Request) {
 
 			// only finished films named YYYY-MM-DD.mp4, never the .tmp of a film being built
 			date, isMP4 := strings.CutSuffix(file, ".mp4")
-			if _, err := time.Parse(dateLayout, date); err != nil || !isMP4 {
-				httperr.NotFound.ServeHTTP(res, req)
+			if _, err := time.Parse(dateLayout, date); err == nil && isMP4 {
+				res.Header().Add("content-type", "video/mp4")
+				serveFile(res, req, videosDir.Join(file))
 				return
 			}
-			res.Header().Add("content-type", "video/mp4")
-			serveFile(res, req, videosDir.Join(file))
+			// daily snapshots named YYYY-MM-DD.jpg, today's one still changes until the middle of the window
+			date, isJPG := strings.CutSuffix(file, ".jpg")
+			if _, err := time.Parse(dateLayout, date); err == nil && isJPG {
+				res.Header().Add("content-type", "image/jpeg")
+				res.Header().Set("Cache-Control", "no-cache")
+				serveFile(res, req, config.Timelapse.Dir.Join("snapshots", streamName, file))
+				return
+			}
+			httperr.NotFound.ServeHTTP(res, req)
 			return
 		}
 	}

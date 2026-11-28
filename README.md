@@ -114,12 +114,6 @@ http://localhost:53030/streaming/<Stream Name>/snapshot.jpg
 
 If the camera goes down, the last snapshot stays available.
 
-Streams with a `timelapse` also get one snapshot per day, named after the Europe/Sarajevo date. It is updated once a minute from the start of `hours` until the middle of it (`07:00-22:00` stops at 14:30), so each day keeps a daylight frame. Daily snapshots are never cleaned up automatically, except by `streaming.delete_contents_on_start`:
-
-```
-http://localhost:53030/streaming/<Stream Name>/snapshot-YYYY-MM-DD.jpg
-```
-
 ## Timelapse
 
 With `timelapse` configured, the snapshot is copied once a minute while the current Europe/Sarajevo time is inside `hours`. Snapshots older than 45 seconds (camera down) are skipped. Frames are stored at `timelapse.dir/frames/<Stream Name>/YYYY-MM-DD/HH-MM-SS.jpg`.
@@ -137,6 +131,12 @@ Films and a JSON array of available dates (ascending, e.g. `["2025-01-14","2025-
 ```
 http://localhost:53030/timelapse/<Stream Name>/index.json
 http://localhost:53030/timelapse/<Stream Name>/YYYY-MM-DD.mp4
+```
+
+Each day also keeps one snapshot at `timelapse.dir/snapshots/<Stream Name>/YYYY-MM-DD.jpg`. It is updated with every frame from the start of `hours` until the middle of it (`07:00-22:00` stops at 14:30), so the day keeps a daylight image. Daily snapshots are never deleted automatically, `streaming.delete_contents_on_start` and the retention above leave them alone. They are served at:
+
+```
+http://localhost:53030/timelapse/<Stream Name>/YYYY-MM-DD.jpg
 ```
 
 ## Development

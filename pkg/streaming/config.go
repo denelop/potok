@@ -3,7 +3,6 @@ package streaming
 import (
 	"time"
 
-	"github.com/denelop/potok/pkg/env"
 	rootlog "github.com/domonda/golog/log"
 	"github.com/ungerik/go-fs"
 )
@@ -18,39 +17,38 @@ const MASTER_PLAYLIST_NAME = "playlist.m3u8"
 // snapshot file inside the stream dir, served next to the hls files
 const SNAPSHOT_NAME = "snapshot.jpg"
 
-// timelapse films and index are served from a separate base path because they live in TIMELAPSE_DIR
+// timelapse films and index are served from a separate base path because they live in timelapse.dir
 const TIMELAPSE_HTTP_BASE_PATH = "/timelapse"
 const TIMELAPSE_HTTP_PATH = TIMELAPSE_HTTP_BASE_PATH + "/{" + HTTP_PATH_STREAM_NAME_PARAM + "}/{" + HTTP_PATH_FILE_PARAM + "}"
 const TIMELAPSE_INDEX_NAME = "index.json"
+
+// Config is the streaming part of the config file, the server reads the file and hands it to StartAll.
+// Defaults and required fields are applied by the loader in cmd/server.
+type Config struct {
+	Streaming struct {
+		// Dir holds the HLS files and snapshots, one sub dir per stream.
+		Dir fs.File `yaml:"dir"`
+		// DeleteContentsOnStart wipes each stream dir once on server start.
+		DeleteContentsOnStart bool `yaml:"delete_contents_on_start"`
+	} `yaml:"streaming"`
+
+	// Timelapse configures the storage of timelapse frames and films,
+	// the dir is only required when a stream has a timelapse.
+	Timelapse struct {
+		Dir        fs.File       `yaml:"dir"`
+		KeepFrames time.Duration `yaml:"keep_frames"`
+		KeepVideos time.Duration `yaml:"keep_videos"`
+		MaxSizeGB  int64         `yaml:"max_size"`
+		MinFreeGB  int64         `yaml:"min_free"`
+	} `yaml:"timelapse"`
+
+	Streams []*Stream `yaml:"streams"`
+}
 
 var (
 	// named so the log prefix stays fixed instead of whatever golog derives from the package
 	log = rootlog.NewNamedPackageLogger("stream")
 
-	config struct {
-		StreamFile            fs.File `env:"STREAMING_STREAMS_FILE,required"`
-		Dir                   fs.File `env:"STREAMING_DIR,required"`
-		DeleteContentsOnStart bool    `env:"STREAMING_DELETE_CONTENTS_ON_START"`
-
-		// timelapse storage, the dir is only required when a stream has a timelapse (checked in StartAll)
-		TimelapseDir        fs.File       `env:"TIMELAPSE_DIR"`
-		TimelapseKeepFrames time.Duration `env:"TIMELAPSE_KEEP_FRAMES" envDefault:"48h"`
-		TimelapseKeepVideos time.Duration `env:"TIMELAPSE_KEEP_VIDEOS" envDefault:"9600h"` // 400 days
-		TimelapseMaxSizeGB  int64         `env:"TIMELAPSE_MAX_SIZE" envDefault:"50"`
-		TimelapseMinFreeGB  int64         `env:"TIMELAPSE_MIN_FREE" envDefault:"10"`
-	}
+	// set once by StartAll, tests set the fields they need directly
+	config Config
 )
-
-// loadConfig parses the env into config, called by StartAll and not in init
-// so importing the package (or testing it) doesn't need the env set up
-func loadConfig() error {
-	err := env.Parse(&config)
-	if err != nil {
-		return err
-	}
-
-	log.Debug("Configured").
-		StructFields(config).
-		Log()
-	return nil
-}

@@ -3,12 +3,10 @@ module github.com/denelop/potok
 go 1.27.4
 
 require (
-	github.com/caarlos0/env/v11 v11.4.2
 	github.com/domonda/go-errs v1.3.1
 	github.com/domonda/golog v1.5.0
 	github.com/gorilla/handlers v1.5.2
 	github.com/gorilla/mux v1.8.1
-	github.com/joho/godotenv v1.5.1
 	github.com/ungerik/go-fs v0.1.0
 	github.com/ungerik/go-httpx v0.0.0-20251017073014-97cd3c51cbda
 	go.yaml.in/yaml/v3 v3.0.6

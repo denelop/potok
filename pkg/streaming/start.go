@@ -12,23 +12,17 @@ import (
 
 	"github.com/domonda/go-errs"
 	"github.com/ungerik/go-fs"
-	// maintained fork of gopkg.in/yaml.v3, same api
-	"go.yaml.in/yaml/v3"
 )
 
-var streams []*Stream
-
-// StartAll starts all streams from the streams file.
-func StartAll(ctx context.Context) (err error) {
+// StartAll starts all streams of the given config, which the caller already loaded and validated.
+func StartAll(ctx context.Context, cfg Config) (err error) {
 	log := log.With().Ctx(ctx).SubLogger()
 
 	log.Info("Starting all").
 		Log()
 
-	err = loadConfig()
-	if err != nil {
-		return err
-	}
+	// kept package wide because the handlers and the timelapse loop read it too
+	config = cfg
 
 	// fail fast instead of crash looping ffmpeg on options an older version doesn't know
 	version, err := exec.CommandContext(ctx, "ffmpeg", "-version").Output()
@@ -40,31 +34,19 @@ func StartAll(ctx context.Context) (err error) {
 		return err
 	}
 
-	fileBytes, err := config.StreamFile.ReadAllContext(ctx)
-	if err != nil {
-		return err
-	}
-	err = yaml.Unmarshal(fileBytes, &streams)
-	if err != nil {
-		return err
-	}
-
-	// timelapse needs somewhere to keep frames and films, outside the stream dirs that get wiped
+	// timelapse dir presence is checked by the config loader, this only picks the streams for the loop
 	var timelapseStreams []*Stream
-	for _, stream := range streams {
+	for _, stream := range config.Streams {
 		if stream.Timelapse != nil {
 			timelapseStreams = append(timelapseStreams, stream)
 		}
 	}
-	if len(timelapseStreams) > 0 && config.TimelapseDir == "" {
-		return errs.New("TIMELAPSE_DIR is required when a stream has a timelapse")
-	}
 
-	for _, stream := range streams {
+	for _, stream := range config.Streams {
 		// wipe the stream dir once per server start and not on every ffmpeg restart,
 		// so a crashing camera keeps its last snapshot around
-		streamDir := config.Dir.Join(stream.Name)
-		if config.DeleteContentsOnStart && streamDir.Exists() {
+		streamDir := config.Streaming.Dir.Join(stream.Name)
+		if config.Streaming.DeleteContentsOnStart && streamDir.Exists() {
 			err = streamDir.RemoveDirContentsRecursiveContext(ctx)
 			if err != nil {
 				return err
@@ -111,7 +93,7 @@ func Start(ctx context.Context, stream *Stream) error {
 	log.Info("Starting").
 		Log()
 
-	streamDir := config.Dir.Join(stream.Name)
+	streamDir := config.Streaming.Dir.Join(stream.Name)
 	err := streamDir.MakeAllDirs()
 	if err != nil {
 		return err

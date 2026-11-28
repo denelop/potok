@@ -189,7 +189,7 @@ The JSON and YAML contain the same keys. Every size is an object with `bytes` an
 - `ffmpeg`: CPU (per core, like `top`, so it goes above 100) and memory of all ffmpeg processes of the server, including timelapse film builds
 - `streams`: per stream whether it is live (live playlist rewritten within the last 10 seconds), the age of the live playlist, whether the DVR is recording, and the CPU and memory of its ffmpeg
 
-The HTML page shows the same data and refreshes itself every 30 seconds.
+The HTML page shows the same data and refreshes itself every 30 seconds. It also lists the links each stream serves (live playlist, snapshot, DVR playlist, timelapse index and today's daily snapshot, depending on its config).
 
 ![stats page](docs/stats.png)
 

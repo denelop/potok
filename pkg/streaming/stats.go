@@ -7,6 +7,7 @@ import (
 	"html/template"
 	iofs "io/fs"
 	"net/http"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -135,6 +136,14 @@ type StatsStream struct {
 	DVRRecording bool `json:"dvr_recording" yaml:"dvr_recording"`
 	// FFmpeg is the live ffmpeg of the stream, null while it is restarting.
 	FFmpeg *StatsProcess `json:"ffmpeg" yaml:"ffmpeg"`
+	// links only feed the html page, json and yaml readers know the routes already
+	Links []StatsLink `json:"-" yaml:"-"`
+}
+
+// StatsLink is a url served for a stream, relative to the server root.
+type StatsLink struct {
+	Name string
+	URL  string
 }
 
 type StatsProcess struct {
@@ -317,6 +326,21 @@ func collectStats(now time.Time) *Stats {
 		s.DVRRecording = s.Live && dvrDir(stream) != "" && stream.Timelapse.InWindow(now.In(timelapseLocation))
 		if pid, ok := ffmpegPIDs.Load(stream.Name); ok {
 			s.FFmpeg = procs[int32(pid.(int))]
+		}
+		// every route that serves something for this stream, escaped because names have spaces
+		name := url.PathEscape(stream.Name)
+		s.Links = []StatsLink{{"Live playlist", HTTP_BASE_PATH + "/" + name + "/" + MASTER_PLAYLIST_NAME}}
+		if stream.HasSnapshot() {
+			s.Links = append(s.Links, StatsLink{"Snapshot", HTTP_BASE_PATH + "/" + name + "/" + SNAPSHOT_NAME})
+		}
+		if dvrDir(stream) != "" {
+			s.Links = append(s.Links, StatsLink{"DVR playlist", HTTP_BASE_PATH + "/" + name + "/dvr.m3u8"})
+		}
+		if stream.Timelapse != nil {
+			s.Links = append(s.Links,
+				StatsLink{"Timelapse index", TIMELAPSE_HTTP_BASE_PATH + "/" + name + "/" + TIMELAPSE_INDEX_NAME},
+				StatsLink{"Daily snapshot", TIMELAPSE_HTTP_BASE_PATH + "/" + name + "/" + now.In(timelapseLocation).Format(dateLayout) + ".jpg"},
+			)
 		}
 		stats.Streams = append(stats.Streams, s)
 	}

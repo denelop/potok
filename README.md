@@ -75,7 +75,7 @@ streams:
 | `server.cert_dir` | Directory caching the certificates |
 | `server.allowed_origins` | Origins allowed by CORS (optional, CORS is off when empty) |
 | `streaming.dir` | Directory for the HLS files and snapshots (required) |
-| `streaming.delete_contents_on_start` | Delete each stream directory's contents once on server start (default `false`) |
+| `streaming.delete_contents_on_start` | Delete each stream directory's contents except `snapshot.jpg` once on server start (default `false`) |
 | `timelapse.dir` | Directory for timelapse frames and films (required if any stream has a timelapse) |
 | `timelapse.keep_frames` | How long frame days are kept, Go duration (default `48h`) |
 | `timelapse.keep_videos` | How long films are kept, Go duration (default `9600h`, 400 days) |

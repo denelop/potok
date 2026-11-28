@@ -33,7 +33,7 @@ type Config struct {
 	Streaming struct {
 		// Dir holds the HLS files and snapshots, one sub dir per stream.
 		Dir fs.File `yaml:"dir"`
-		// DeleteContentsOnStart wipes each stream dir once on server start.
+		// DeleteContentsOnStart wipes each stream dir except the snapshot once on server start.
 		DeleteContentsOnStart bool `yaml:"delete_contents_on_start"`
 	} `yaml:"streaming"`
 

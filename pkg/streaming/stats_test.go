@@ -67,8 +67,12 @@ func TestStatsHandler(t *testing.T) {
 	if err := json.Unmarshal(res.Body.Bytes(), &stats); err != nil {
 		t.Fatal(err)
 	}
-	if len(stats.Disks) != 1 || strings.Join(stats.Disks[0].Dirs, ",") != "streaming,timelapse" {
+	// both dirs share the temp disk, which is labeled by its mount point and not by the first dir
+	if len(stats.Disks) != 1 || len(stats.Disks[0].Dirs) != 2 || stats.Disks[0].Dirs[1] != (StatsDiskDir{"timelapse", config.Timelapse.Dir.AbsPath()}) {
 		t.Errorf("disks: %+v", stats.Disks)
+	}
+	if mount := stats.Disks[0].Path; !strings.HasPrefix(dir.AbsPath(), mount) || mount == config.Streaming.Dir.AbsPath() {
+		t.Errorf("disk path %q is not the mount point of %q", mount, dir.AbsPath())
 	}
 	if tl := stats.Usage.Timelapse; tl == nil || tl.Videos.Bytes != 1500 || tl.Videos.Human != "1.5 kB" || tl.Total.Bytes != 1500 {
 		t.Errorf("timelapse usage: %+v", tl)

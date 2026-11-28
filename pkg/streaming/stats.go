@@ -71,15 +71,22 @@ type Stats struct {
 
 // StatsDisk is one filesystem holding at least one of the configured dirs.
 type StatsDisk struct {
+	// Path is the mount point of the disk.
 	Path string `json:"path" yaml:"path"`
-	// Dirs lists the config sections (streaming, timelapse, dvr) whose dir is on this disk.
-	Dirs []string `json:"dirs" yaml:"dirs"`
+	// Dirs lists the configured dirs (streaming, timelapse, dvr) that are on this disk.
+	Dirs []StatsDiskDir `json:"dirs" yaml:"dirs"`
 	// Status is ok, warning (80% used) or critical (90% used).
 	Status      string  `json:"status" yaml:"status"`
 	UsedPercent float64 `json:"used_percent" yaml:"used_percent"`
 	Total       Size    `json:"total" yaml:"total"`
 	Used        Size    `json:"used" yaml:"used"`
 	Free        Size    `json:"free" yaml:"free"`
+}
+
+// StatsDiskDir is a configured dir, named by its config section.
+type StatsDiskDir struct {
+	Name string `json:"name" yaml:"name"`
+	Path string `json:"path" yaml:"path"`
 }
 
 // StatsUsage is the space taken by each configured dir, a dir that is not configured is null.
@@ -193,8 +200,18 @@ func collectStats(now time.Time) *Stats {
 		// Dev is int32 on darwin and uint64 on linux
 		dev := uint64(info.Sys().(*syscall.Stat_t).Dev)
 		if i, ok := diskIndex[dev]; ok {
-			stats.Disks[i].Dirs = append(stats.Disks[i].Dirs, d.name)
+			stats.Disks[i].Dirs = append(stats.Disks[i].Dirs, StatsDiskDir{d.name, d.dir.AbsPath()})
 			continue
+		}
+		// the mount point is the topmost parent still on the same device, so the disk isn't
+		// labeled with whichever configured dir happened to be found first
+		mount := d.dir.AbsPath()
+		for mount != "/" {
+			parent, err := os.Stat(filepath.Dir(mount))
+			if err != nil || uint64(parent.Sys().(*syscall.Stat_t).Dev) != dev {
+				break
+			}
+			mount = filepath.Dir(mount)
 		}
 		usage, err := disk.Usage(d.dir.AbsPath())
 		if err != nil {
@@ -209,8 +226,8 @@ func collectStats(now time.Time) *Stats {
 		}
 		diskIndex[dev] = len(stats.Disks)
 		stats.Disks = append(stats.Disks, StatsDisk{
-			Path:        d.dir.AbsPath(),
-			Dirs:        []string{d.name},
+			Path:        mount,
+			Dirs:        []StatsDiskDir{{d.name, d.dir.AbsPath()}},
 			Status:      status,
 			UsedPercent: usage.UsedPercent,
 			Total:       newSize(usage.Total),

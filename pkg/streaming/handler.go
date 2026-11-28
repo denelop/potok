@@ -1,10 +1,19 @@
 package streaming
 
 import (
+	"encoding/json"
+	"errors"
+	iofs "io/fs"
 	"net/http"
+	"os"
+	"path"
+	"sort"
+	"strings"
+	"time"
 
 	"github.com/domonda/golog"
 	"github.com/gorilla/mux"
+	"github.com/ungerik/go-fs"
 	"github.com/ungerik/go-httpx/httperr"
 )
 
@@ -18,7 +27,8 @@ func Handler(res http.ResponseWriter, req *http.Request) {
 	vars := mux.Vars(req)
 	streamName := vars[HTTP_PATH_STREAM_NAME_PARAM]
 	file := vars[HTTP_PATH_FILE_PARAM]
-	if streamName == "" || file == "" {
+	// only plain file names, no dirs or dot files (also keeps ffmpeg's snapshot.jpg.tmp out)
+	if streamName == "" || file == "" || file != path.Base(file) || strings.HasPrefix(file, ".") {
 		httperr.NotFound.ServeHTTP(res, req)
 		return
 	}
@@ -30,13 +40,7 @@ func Handler(res http.ResponseWriter, req *http.Request) {
 
 	for _, stream := range streams {
 		if stream.Name == streamName {
-			file := config.Dir.Join(streamName, file)
-			if !file.Exists() {
-				httperr.NotFound.ServeHTTP(res, req)
-				return
-			}
-
-			switch file.Ext() {
+			switch path.Ext(file) {
 			case ".m3u8":
 				res.Header().Add("content-type", "application/vnd.apple.mpegurl")
 			case ".ts":
@@ -49,15 +53,111 @@ func Handler(res http.ResponseWriter, req *http.Request) {
 				res.Header().Add("content-type", "video/mp4")
 			case ".mp4":
 				res.Header().Add("content-type", "video/mp4")
+			case ".jpg":
+				// the snapshot is overwritten in place every 30s, so always revalidate
+				res.Header().Add("content-type", "image/jpeg")
+				res.Header().Set("Cache-Control", "no-cache")
 			default:
 				httperr.NotFound.ServeHTTP(res, req)
 				return
 			}
 
-			file.WriteTo(res)
+			serveFile(res, req, config.Dir.Join(streamName, file))
 			return
 		}
 	}
 
 	httperr.NotFound.ServeHTTP(res, req)
+}
+
+// TimelapseHandler serves the daily timelapse films and an index.json of the available dates
+// for streams that have a timelapse configured.
+func TimelapseHandler(res http.ResponseWriter, req *http.Request) {
+	requestID := golog.GetOrCreateRequestUUID(req)
+	res.Header().Set("X-Request-ID", golog.FormatUUID(requestID))
+	req = golog.RequestWithAttribs(req, golog.UUID{Key: "requestID", Val: requestID})
+
+	ctx := req.Context()
+
+	vars := mux.Vars(req)
+	streamName := vars[HTTP_PATH_STREAM_NAME_PARAM]
+	file := vars[HTTP_PATH_FILE_PARAM]
+	if streamName == "" || file == "" || file != path.Base(file) {
+		httperr.NotFound.ServeHTTP(res, req)
+		return
+	}
+
+	log.DebugCtx(ctx, "Handling timelapse").
+		Str("streamName", streamName).
+		Str("file", file).
+		Log()
+
+	for _, stream := range streams {
+		if stream.Name == streamName && stream.Timelapse != nil {
+			videosDir := config.TimelapseDir.Join("videos", streamName)
+
+			if file == TIMELAPSE_INDEX_NAME {
+				// built from the dir listing on every request, it's tiny and always fresh this way
+				dates := []string{}
+				if videosDir.IsDir() {
+					err := videosDir.ListDir(func(film fs.File) error {
+						date := strings.TrimSuffix(film.Name(), ".mp4")
+						if _, err := time.Parse(dateLayout, date); err == nil {
+							dates = append(dates, date)
+						}
+						return nil
+					}, "*.mp4")
+					if err != nil {
+						httperr.WriteInternalServerError(err, res)
+						return
+					}
+				}
+				sort.Strings(dates)
+
+				res.Header().Set("content-type", "application/json")
+				res.Header().Set("Cache-Control", "no-cache")
+				_ = json.NewEncoder(res).Encode(dates)
+				return
+			}
+
+			// only finished films named YYYY-MM-DD.mp4, never the .tmp of a film being built
+			date, isMP4 := strings.CutSuffix(file, ".mp4")
+			if _, err := time.Parse(dateLayout, date); err != nil || !isMP4 {
+				httperr.NotFound.ServeHTTP(res, req)
+				return
+			}
+			res.Header().Add("content-type", "video/mp4")
+			serveFile(res, req, videosDir.Join(file))
+			return
+		}
+	}
+
+	httperr.NotFound.ServeHTTP(res, req)
+}
+
+// serveFile serves a local file with http.ServeContent so Range requests and
+// Content-Length work (safari won't play mp4 without ranges).
+func serveFile(res http.ResponseWriter, req *http.Request, file fs.File) {
+	f, err := os.Open(file.AbsPath())
+	if errors.Is(err, iofs.ErrNotExist) {
+		httperr.NotFound.ServeHTTP(res, req)
+		return
+	}
+	if err != nil {
+		httperr.WriteInternalServerError(err, res)
+		return
+	}
+	defer f.Close()
+
+	info, err := f.Stat()
+	if err != nil {
+		httperr.WriteInternalServerError(err, res)
+		return
+	}
+	if info.IsDir() {
+		httperr.NotFound.ServeHTTP(res, req)
+		return
+	}
+
+	http.ServeContent(res, req, file.Name(), info.ModTime(), f)
 }

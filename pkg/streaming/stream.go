@@ -4,6 +4,8 @@ package streaming
 
 import (
 	"fmt"
+	"strings"
+	"time"
 
 	"github.com/domonda/go-errs"
 	"github.com/ungerik/go-fs"
@@ -46,6 +48,16 @@ type Stream struct {
 	RTSPTransport RTSPTransport      `yaml:"rtsp_transport"`
 	Scale         string             `yaml:"scale"`
 	Watermarks    []*StreamWatermark `yaml:"watermarks"`
+	// snapshot writes a jpg of the final (watermarked, scaled) video every 30s
+	Snapshot bool `yaml:"snapshot"`
+	// timelapse collects snapshot frames during the hours window and builds a daily film,
+	// it implies the snapshot because frames are copied from it
+	Timelapse *StreamTimelapse `yaml:"timelapse"`
+}
+
+// HasSnapshot is true when the ffmpeg command needs the snapshot output.
+func (stream *Stream) HasSnapshot() bool {
+	return stream.Snapshot || stream.Timelapse != nil
 }
 
 func (stream *Stream) Validate() error {
@@ -63,7 +75,66 @@ func (stream *Stream) Validate() error {
 			return err
 		}
 	}
+	if stream.Timelapse != nil {
+		// parse once here so a bad window fails on server start and not later in the frame loop
+		start, end, err := parseHours(stream.Timelapse.Hours)
+		if err != nil {
+			return err
+		}
+		stream.Timelapse.start, stream.Timelapse.end = start, end
+	}
 	return nil
+}
+
+// StreamTimelapse configures the daily timelapse of a stream.
+type StreamTimelapse struct {
+	// Hours is the daily capture window in Europe/Sarajevo time, formatted as "HH:MM-HH:MM".
+	Hours string `yaml:"hours"`
+
+	// window bounds as offsets from midnight, filled by Stream.Validate
+	start, end time.Duration
+}
+
+// parseHours parses "HH:MM-HH:MM" into offsets from midnight, start must be before end.
+func parseHours(hours string) (start, end time.Duration, err error) {
+	from, to, ok := strings.Cut(hours, "-")
+	if !ok {
+		return 0, 0, errs.Errorf("invalid timelapse hours %q, expected HH:MM-HH:MM", hours)
+	}
+	for i, s := range []string{from, to} {
+		t, err := time.Parse("15:04", s)
+		if err != nil || len(s) != 5 {
+			return 0, 0, errs.Errorf("invalid timelapse hours %q, expected HH:MM-HH:MM", hours)
+		}
+		offset := time.Duration(t.Hour())*time.Hour + time.Duration(t.Minute())*time.Minute
+		if i == 0 {
+			start = offset
+		} else {
+			end = offset
+		}
+	}
+	if start >= end {
+		return 0, 0, errs.Errorf("invalid timelapse hours %q, start must be before end", hours)
+	}
+	return start, end, nil
+}
+
+// sinceMidnight is the wall clock offset of t from midnight in t's location.
+func sinceMidnight(t time.Time) time.Duration {
+	return time.Duration(t.Hour())*time.Hour + time.Duration(t.Minute())*time.Minute + time.Duration(t.Second())*time.Second
+}
+
+// InWindow reports whether t (already in the timelapse location) is inside the hours window.
+func (timelapse *StreamTimelapse) InWindow(t time.Time) bool {
+	offset := sinceMidnight(t)
+	return offset >= timelapse.start && offset < timelapse.end
+}
+
+// WindowOver reports whether the window of date (YYYY-MM-DD) has ended at now (already in the timelapse location).
+func (timelapse *StreamTimelapse) WindowOver(date string, now time.Time) bool {
+	today := now.Format(dateLayout)
+	// iso dates compare fine as strings
+	return date < today || (date == today && sinceMidnight(now) >= timelapse.end)
 }
 
 func (stream *Stream) UnmarshalYAML(unmarshal func(interface{}) error) error {

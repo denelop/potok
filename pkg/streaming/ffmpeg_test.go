@@ -87,3 +87,69 @@ func TestBuildTimelapseFilms(t *testing.T) {
 		t.Errorf("expected moov before mdat, got moov at %d and mdat at %d", moov, mdat)
 	}
 }
+
+func TestStreamArgs(t *testing.T) {
+	skipWithoutFFmpeg(t)
+
+	watermark := fs.File(t.TempDir()).Join("watermark.png")
+	runFFmpeg(t, "-f", "lavfi", "-i", "color=c=red@0.5:s=64x64,format=rgba", "-frames:v", "1", watermark.AbsPath())
+
+	for name, stream := range map[string]*Stream{
+		"plain":    {Name: "My Camera"},
+		"snapshot": {Name: "My Camera", Snapshot: true},
+		"watermark and scale": {
+			Name:     "My Camera",
+			Snapshot: true,
+			Scale:    "320:-2",
+			Watermarks: []*StreamWatermark{
+				{File: watermark, Opacity: 0.5, Position: StreamWatermarkPositionTopLeft},
+				{File: watermark, Opacity: 1, Position: StreamWatermarkPositionBottomRight},
+			},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			streamDir := fs.File(t.TempDir()).Join(stream.Name)
+			if err := streamDir.MakeAllDirs(); err != nil {
+				t.Fatal(err)
+			}
+			// a few seconds of generated video with audio stands in for the camera,
+			// as a single input because watermark inputs are numbered from 1
+			args, err := streamArgs(stream, []string{
+				"-f", "lavfi", "-i", "testsrc=size=640x360:rate=25:duration=3[out0];sine=duration=3[out1]",
+			}, streamDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if out, err := exec.Command("ffmpeg", args...).CombinedOutput(); err != nil {
+				t.Fatalf("ffmpeg %v: %v\n%s", args, err, out)
+			}
+
+			for _, file := range []string{MASTER_PLAYLIST_NAME, "stream.m3u8"} {
+				if !streamDir.Join(file).Exists() {
+					t.Errorf("missing %s", file)
+				}
+			}
+			segments, err := streamDir.ListDirMax(-1, "*.ts")
+			if err != nil || len(segments) == 0 {
+				t.Errorf("no hls segments: %v", err)
+			}
+
+			snapshot := streamDir.Join(SNAPSHOT_NAME)
+			if snapshot.Exists() != stream.HasSnapshot() {
+				t.Fatalf("snapshot exists %v, want %v", snapshot.Exists(), stream.HasSnapshot())
+			}
+			if !stream.HasSnapshot() {
+				return
+			}
+			// the snapshot is taken after watermarks and scale
+			wantWidth := "width=640"
+			if stream.Scale != "" {
+				wantWidth = "width=320"
+			}
+			out, err := exec.Command("ffprobe", "-v", "error", "-show_entries", "stream=width", "-of", "default=noprint_wrappers=1", snapshot.AbsPath()).CombinedOutput()
+			if err != nil || !strings.Contains(string(out), wantWidth) {
+				t.Errorf("snapshot: want %s, got %v %s", wantWidth, err, out)
+			}
+		})
+	}
+}

@@ -47,7 +47,13 @@ func StartAll(ctx context.Context, cfg Config) (err error) {
 		// so a crashing camera keeps its last snapshot around
 		streamDir := config.Streaming.Dir.Join(stream.Name)
 		if config.Streaming.DeleteContentsOnStart && streamDir.Exists() {
-			err = streamDir.RemoveDirContentsRecursiveContext(ctx)
+			// snapshot.jpg stays so the snapshot url keeps serving the last image until ffmpeg writes a fresh one
+			err = streamDir.ListDirContext(ctx, func(file fs.File) error {
+				if file.Name() == SNAPSHOT_NAME {
+					return nil
+				}
+				return file.RemoveRecursiveContext(ctx)
+			})
 			if err != nil {
 				return err
 			}

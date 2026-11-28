@@ -34,7 +34,8 @@
     <h2>Disks</h2>
     {{range .Disks}}
     <div class="disk">
-      <div><strong>{{.Path}}</strong> <span class="muted">({{range $i, $d := .Dirs}}{{if $i}}, {{end}}{{$d}}{{end}})</span></div>
+      <div><strong>{{.Path}}</strong></div>
+      <div class="muted">{{range $i, $d := .Dirs}}{{if $i}}, {{end}}{{$d.Name}} {{$d.Path}}{{end}}</div>
       <div class="bar"><div class="{{.Status}}" style="width: {{printf "%.1f" .UsedPercent}}%"></div></div>
       <div><span class="text-{{.Status}}"><strong>{{printf "%.1f" .UsedPercent}}% used</strong></span> - {{.Used.Human}} of {{.Total.Human}}, {{.Free.Human}} free</div>
     </div>

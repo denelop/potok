@@ -183,7 +183,7 @@ Every route returns 404 when the token is missing or wrong, and when `POTOK_STAT
 
 The JSON and YAML contain the same keys. Every size is an object with `bytes` and `human` (SI units, e.g. `{"bytes": 8140000000, "human": "8.1 GB"}`):
 
-- `disks`: every distinct disk holding `streaming.dir`, `timelapse.dir` or `dvr.dir` with total, used and free space, and `status` `ok`, `warning` (80% used) or `critical` (90% used)
+- `disks`: every distinct disk holding `streaming.dir`, `timelapse.dir` or `dvr.dir`, with its mount point as `path`, the configured dirs on it as `dirs` (`name` and `path`), total, used and free space, and `status` `ok`, `warning` (80% used) or `critical` (90% used)
 - `usage`: space taken by `streaming.dir`, `dvr.dir` and `timelapse.dir` (also split into frames, videos and snapshots), `null` for a dir that is not configured
 - `cpu`, `memory`: CPU usage of all cores (0-100), core count, load average and memory of the host
 - `ffmpeg`: CPU (per core, like `top`, so it goes above 100) and memory of all ffmpeg processes of the server, including timelapse film builds

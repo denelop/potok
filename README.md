@@ -153,9 +153,11 @@ Segments of 6 seconds are written to `dvr.dir/<Stream Name>/YYYY-MM-DD/HH-MM-SS_
 
 Once a minute (and on server start) retention runs over everything in `dvr.dir` (also cameras no longer in the config file):
 
-- days before today are deleted
+- days before today are deleted, 2 minutes after midnight
 - segments outside the stream's `hours` window are deleted (ffmpeg records around the clock, so live is never interrupted)
-- while all segments take more than `dvr.max_size`, the oldest segment across all cameras is deleted
+- while all segments take more than `dvr.max_size`, the oldest segment across all cameras is removed from the playlist right away and deleted 2 minutes later
+
+The 2 minute grace keeps players that hold a slightly older playlist from requesting segments that are already gone. The DVR folder can therefore exceed `dvr.max_size` by about 2 minutes of recording.
 
 The real bitrate depends on the camera image, check the size of a full day to tune `dvr.max_size`.
 
@@ -165,7 +167,7 @@ The DVR playlist of today is built from the segments on disk on every request an
 http://localhost:53030/streaming/<Stream Name>/dvr.m3u8
 ```
 
-It is an `EVENT` playlist with `#EXT-X-PROGRAM-DATE-TIME` on every segment and `#EXT-X-DISCONTINUITY` wherever the recording has a gap (camera down, ffmpeg restart). `#EXT-X-ENDLIST` is added once the window of the day is over. It returns 404 for streams without a DVR and while nothing has been recorded today. The live playlist also carries `#EXT-X-PROGRAM-DATE-TIME`, so a player can match the live edge with the DVR timeline.
+It is an `EVENT` playlist with `#EXT-X-INDEPENDENT-SEGMENTS` (every segment starts on a keyframe), `#EXT-X-PROGRAM-DATE-TIME` on every segment and `#EXT-X-DISCONTINUITY` wherever the recording has a gap (camera down, ffmpeg restart). `#EXT-X-ENDLIST` is added once the window of the day is over. It returns 404 for streams without a DVR and while nothing has been recorded today. The live playlist also carries `#EXT-X-PROGRAM-DATE-TIME`, so a player can match the live edge with the DVR timeline.
 
 ## Stats
 

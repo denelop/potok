@@ -35,6 +35,7 @@ func TestDVRPlaylist(t *testing.T) {
 	want := `#EXTM3U
 #EXT-X-VERSION:3
 #EXT-X-PLAYLIST-TYPE:EVENT
+#EXT-X-INDEPENDENT-SEGMENTS
 #EXT-X-TARGETDURATION:6
 #EXT-X-MEDIA-SEQUENCE:0
 #EXT-X-PROGRAM-DATE-TIME:2025-01-15T07:00:00.000+01:00
@@ -62,7 +63,10 @@ func TestPruneDVR(t *testing.T) {
 	timelapse := &StreamTimelapse{}
 	timelapse.start, timelapse.end, _ = parseHours("07:00-22:00")
 	config.Streams = []*Stream{{Name: "A", Timelapse: timelapse}}
-	t.Cleanup(func() { config.DVR.Dir, config.Streams = "", nil })
+	t.Cleanup(func() {
+		config.DVR.Dir, config.Streams = "", nil
+		dvrHidden.since = map[string]time.Time{}
+	})
 
 	files := []string{
 		"A/2025-01-14/12-00-00_6000000.ts", // yesterday, goes with its whole day
@@ -83,9 +87,20 @@ func TestPruneDVR(t *testing.T) {
 		}
 	}
 
-	// noon in sarajevo, room for 2 segments of 10 bytes
-	pruneDVR(time.Date(2025, 1, 15, 11, 0, 0, 0, time.UTC), 20)
+	// noon in sarajevo, room for 2 segments of 10 bytes. the capped ones are only hidden at first
+	noon := time.Date(2025, 1, 15, 11, 0, 0, 0, time.UTC)
+	pruneDVR(noon, 20)
+	for i, name := range files {
+		if exists, want := config.DVR.Dir.Join(name).Exists(), i >= 2; exists != want {
+			t.Errorf("%s exists %v right away, want %v", name, exists, want)
+		}
+	}
+	if len(dvrHidden.since) != 2 {
+		t.Errorf("hidden %v, want the 2 capped segments", dvrHidden.since)
+	}
 
+	// and deleted once the grace passed
+	pruneDVR(noon.Add(dvrDeleteGrace), 20)
 	for i, name := range files {
 		if exists, want := config.DVR.Dir.Join(name).Exists(), i >= 4; exists != want {
 			t.Errorf("%s exists %v, want %v", name, exists, want)
@@ -93,6 +108,17 @@ func TestPruneDVR(t *testing.T) {
 	}
 	if config.DVR.Dir.Join("A", "2025-01-14").Exists() {
 		t.Error("yesterday's dir kept")
+	}
+
+	// right after midnight yesterday stays for the grace
+	yesterday := config.DVR.Dir.Join("A", "2025-01-15")
+	pruneDVR(time.Date(2025, 1, 15, 23, 1, 0, 0, time.UTC), 1000)
+	if !yesterday.Exists() {
+		t.Error("yesterday's dir deleted within the grace")
+	}
+	pruneDVR(time.Date(2025, 1, 15, 23, 3, 0, 0, time.UTC), 1000)
+	if yesterday.Exists() {
+		t.Error("yesterday's dir kept after the grace")
 	}
 }
 

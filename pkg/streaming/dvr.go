@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/domonda/golog"
@@ -25,7 +26,18 @@ const (
 	// segments further apart than this from the end of the previous one get a discontinuity,
 	// names only have second precision and an ffmpeg restart waits 3s alone
 	dvrMaxGap = 2 * time.Second
+	// segments leave the playlist this long before they're deleted, so a player holding a
+	// slightly old playlist doesn't 404 on a segment it was just offered
+	dvrDeleteGrace = 2 * time.Minute
 )
+
+// dvrHidden holds the segments the size cap picked (by abs path) with the time they were picked.
+// the playlist leaves them out right away, the pruner deletes them once dvrDeleteGrace passed.
+// shortcut: in memory only, a server restart just restarts the grace
+var dvrHidden = struct {
+	sync.Mutex
+	since map[string]time.Time
+}{since: map[string]time.Time{}}
 
 // dvrSegment is a finished dvr segment, parsed from its file name.
 type dvrSegment struct {
@@ -85,7 +97,8 @@ func startDVR(ctx context.Context) {
 // oldest segments across all cameras go while the total is above maxSize bytes.
 func pruneDVR(now time.Time, maxSize int64) {
 	now = now.In(timelapseLocation)
-	today := now.Format(dateLayout)
+	// yesterday's playlist is gone at midnight, its segments stay for the grace so players finish their requests
+	lastKeptDay := now.Add(-dvrDeleteGrace).Format(dateLayout)
 
 	var toDelete, segments []timelapseEntry
 	// layout is <name>/<date>/<HH-MM-SS>_<duration>.ts
@@ -108,7 +121,7 @@ func pruneDVR(now time.Time, maxSize int64) {
 				continue
 			}
 			// segments are kept until the end of their day, iso dates compare fine as strings
-			if date < today {
+			if date < lastKeptDay {
 				toDelete = append(toDelete, timelapseEntry{file: dayDir, date: date})
 				continue
 			}
@@ -130,8 +143,24 @@ func pruneDVR(now time.Time, maxSize int64) {
 		}
 	}
 
-	// no age cutoff and no free space floor, only the size cap
-	toDelete = append(toDelete, pruneSelect(segments, "", maxSize, 0, 0)...)
+	// no age cutoff and no free space floor, only the size cap. capped segments are hidden from the
+	// playlist first and only deleted once they've been hidden for the grace
+	dvrHidden.Lock()
+	since := map[string]time.Time{}
+	for _, entry := range pruneSelect(segments, "", maxSize, 0, 0) {
+		path := entry.file.AbsPath()
+		hiddenAt, ok := dvrHidden.since[path]
+		if !ok {
+			hiddenAt = now
+		}
+		if now.Sub(hiddenAt) >= dvrDeleteGrace {
+			toDelete = append(toDelete, entry)
+			continue
+		}
+		since[path] = hiddenAt
+	}
+	dvrHidden.since = since
+	dvrHidden.Unlock()
 
 	for _, entry := range toDelete {
 		log.Debug("Deleting dvr entry").Str("path", entry.file.AbsPath()).Log()
@@ -155,7 +184,9 @@ func dvrPlaylist(segments []dvrSegment, ended bool) string {
 	}
 
 	var b strings.Builder
-	fmt.Fprintf(&b, "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-PLAYLIST-TYPE:EVENT\n#EXT-X-TARGETDURATION:%d\n#EXT-X-MEDIA-SEQUENCE:0\n", int(targetDuration))
+	// every segment starts on a keyframe (fixed gop, no scene cut keyframes), independent segments
+	// tells players they can start decoding at any of them
+	fmt.Fprintf(&b, "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-PLAYLIST-TYPE:EVENT\n#EXT-X-INDEPENDENT-SEGMENTS\n#EXT-X-TARGETDURATION:%d\n#EXT-X-MEDIA-SEQUENCE:0\n", int(targetDuration))
 	for i, segment := range segments {
 		if i > 0 {
 			prev := segments[i-1]
@@ -224,12 +255,16 @@ func DVRHandler(res http.ResponseWriter, req *http.Request) {
 			return
 		}
 		var segments []dvrSegment
+		dvrHidden.Lock()
 		for _, f := range files {
-			// the pruner only runs once a minute, keep segments outside the window out right away
-			if segment, ok := parseDVRSegment(today, f.Name()); ok && stream.Timelapse.InWindow(segment.start) {
+			// the pruner only runs once a minute, keep segments outside the window out right away.
+			// segments the size cap picked are left out too, they get deleted after the grace
+			_, hidden := dvrHidden.since[f.AbsPath()]
+			if segment, ok := parseDVRSegment(today, f.Name()); ok && !hidden && stream.Timelapse.InWindow(segment.start) {
 				segments = append(segments, segment)
 			}
 		}
+		dvrHidden.Unlock()
 		// nothing recorded yet today (before the window, camera down), players can't do anything with an empty playlist
 		if len(segments) == 0 {
 			break
